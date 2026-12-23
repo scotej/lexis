@@ -1,0 +1,340 @@
+/* The frame around every view: the sidebar, the title row, tabs, the scrolling
+   page, the dialogue box under it, and what opens over them.
+
+   Layout only. Colors and parts are in pixel-ui.css. The measurements are the ones
+   of Ankimon's web shell, so that both apps sit the same way in a window. */
+
+:root {
+    --sidebar-width: clamp(210px, 20.5vw, 248px);
+    --heading-height: 86px;
+    --gutter: clamp(24px, 3vw, 48px);
+    --page-width: min(calc(100% - 2 * var(--gutter)), 940px);
+}
+
+/* `hidden` is how this app shows and conceals everything, and any rule that sets
+   `display` would otherwise win over the browser's own. */
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+html { background: var(--bg-dark); }
+body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg-dark);
+    color: var(--text-main);
+    font-size: 16px;
+    line-height: 1.5;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+}
+input, textarea, .readable { user-select: text; -webkit-user-select: text; }
+.readable { cursor: text; }
+ul, ol, dl, dd { margin: 0; padding: 0; list-style: none; }
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+/* Status lines speak through the dialogue box (menu.js). */
+.notice { display: none; }
+
+.app { display: flex; width: 100%; height: 100vh; height: 100dvh; }
+
+/* ---- sidebar ---- */
+
+.sidebar {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    width: var(--sidebar-width);
+    padding: 0 16px;
+    background: var(--bg-side);
+    border-right: 1px solid var(--line-soft, #26303b);
+}
+.sidebar-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    flex: none;
+    min-height: var(--heading-height);
+}
+.nav-switcher { position: relative; }
+.nav-trigger.nav-trigger { gap: 7px; width: 100%; height: 42px; padding: 0 0 0 9px; color: var(--text-bright); }
+.nav-trigger .app-logo { flex: none; width: 28px; height: 28px; margin-right: 4px; }
+.nav-trigger h1 { flex: 1; min-width: 0; font-size: 1.3rem; font-weight: 700; line-height: 1.1; }
+.nav-trigger.nav-trigger.nav-trigger::before { left: -8px; width: 9px; height: 14px; }
+.nav-trigger:disabled { cursor: default; }
+.nav-trigger:disabled :is(.nav-chevron, .px-alert) { display: none; }
+.nav-trigger[aria-expanded="true"] { z-index: 201; }  /* The title stays lit. */
+
+/* A pixel arrow that points at the menu */
+.nav-chevron {
+    flex: none;
+    width: 14px;
+    height: 8px;
+    background: var(--text-muted);
+    clip-path: polygon(0 0, 14px 0, 14px 2px, 12px 2px, 12px 4px, 10px 4px, 10px 6px, 8px 6px, 8px 8px,
+                       6px 8px, 6px 6px, 4px 6px, 4px 4px, 2px 4px, 2px 2px, 0 2px);
+}
+.nav-trigger[aria-expanded="true"] .nav-chevron { transform: scaleY(-1); }
+.nav-trigger[aria-expanded="true"] .px-alert { visibility: hidden; }
+
+.nav-menu {
+    position: fixed;
+    z-index: 200;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    width: 568px;
+    max-width: calc(100vw - 16px);
+    margin: 4px 0 0 -8px;
+}
+.nav-menu-item.nav-menu-item { gap: 11px; min-height: 48px; padding: 4px 8px 4px 17px; font-size: 1.03rem; font-weight: 500; line-height: 1.15; }
+.nav-menu-item.current::before { left: 4px; width: 9px; height: 14px; }
+.nav-menu-item img { flex: none; width: 28px; height: 28px; }
+
+.sidebar-nav { flex: 1; min-height: 0; padding: 5px 0; overflow-y: auto; scrollbar-width: none; }
+.sidebar-nav .px-nav { margin-bottom: 3px; }
+.nav-count { margin-left: auto; font-size: 0.88rem; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.nav-count:empty { display: none; }
+[aria-current="true"] > .nav-count { color: inherit; }
+
+.sidebar-actions { display: flex; flex-direction: column; gap: 8px; flex: none; padding: 14px 0 22px; }
+.sidebar-actions .px-button { width: 100%; }
+.sidebar-actions kbd { margin-left: 8px; }
+#sync-line { padding: 2px 14px; font-size: 0.88rem; line-height: 1.35; text-align: left; color: var(--text-muted); overflow-wrap: anywhere; }
+#sync-line:hover { color: var(--text-bright); }
+#sync-line.sync-error { color: var(--danger); }
+
+kbd {
+    display: inline-block;
+    min-width: 18px;
+    padding: 0 4px;
+    font: inherit;
+    font-size: 0.75rem;
+    line-height: 18px;
+    text-align: center;
+}
+
+/* ---- the page ---- */
+
+.main-content { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.view { display: none; flex: 1; flex-direction: column; min-height: 0; }
+.view.active { display: flex; }
+
+/* The title, tabs and dialogue box stay put while the page scrolls. */
+.top-bar, .page-tabs, .page-content, .page-foot { width: var(--page-width); margin-inline: auto; }
+.top-bar { flex: none; display: flex; align-items: center; gap: 12px; min-height: var(--heading-height); }
+.page-title {
+    flex: none;
+    font-size: 1.7rem;
+    font-weight: 700;
+    letter-spacing: -0.6px;
+    line-height: 1.2;
+    color: var(--text-bright);
+}
+.page-note {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.94rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+/* Shown whole or not at all: a line too short for the words puts them on the next. */
+.page-note.whole { display: flex; flex-wrap: wrap; height: 1.5em; text-overflow: clip; }
+.page-note.whole::before { content: ""; width: 1px; height: 1.5em; }
+.page-note.whole > span { flex: none; }
+
+.top-tools { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+.search-container {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 37px;
+    padding: 0 11px;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+}
+.search-container svg { flex: none; }
+.search-container input { flex: 1; min-width: 0; height: 100%; color: var(--text-bright); outline: none; appearance: none; }
+.search-container input::-webkit-search-cancel-button { display: none; }
+.search-container button { width: 18px; font-size: 1.35rem; line-height: 1; }
+.search-container button:hover { color: var(--text-bright); }
+
+.page-tabs { flex: none; display: flex; gap: 28px; overflow-x: auto; scrollbar-width: none; }
+
+/* A list scrolls without a bar. A cut-off row shows that there is more. */
+.content-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.content-scroll::-webkit-scrollbar, .scroll-list::-webkit-scrollbar { display: none; }
+.scroll-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.page-content { padding: 12px 0; }
+
+/* ---- rows ---- */
+
+.row-heading { margin: 16px 0 3px; }
+.page-content > .row-heading:first-child, .page-content > form:first-child > .row-heading:first-child { margin-top: 8px; }
+.px-row:has(.px-switch, .px-arrow.next, .px-select, input, select, .control .px-button:only-child:not(.danger)) { cursor: pointer; }
+.px-row .info { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 12px; min-width: 0; }
+
+/* Every control ends at the same right edge. */
+.control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; width: 236px; max-width: 58%; font-size: 0.94rem; }
+.control.long { width: 320px; }
+.control.wide { width: auto; }
+.control.wide > span { flex: 0 1 260px; min-width: 0; }
+.control .px-button { flex: none; white-space: nowrap; }
+.control .numeric { width: 82px; text-align: center; font-variant-numeric: tabular-nums; appearance: textfield; }
+.control .numeric::-webkit-inner-spin-button { display: none; }
+.control .px-slider { flex: 1; }
+.control output { width: 45px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Read-only, so not in the blue of things that can be changed. */
+.value { min-width: 0; margin-left: auto; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; color: var(--text-bright); overflow-wrap: anywhere; }
+.muted { color: var(--text-muted); }
+
+/* A name over its detail */
+.pair { display: block; min-width: 0; line-height: 1.35; }
+.pair > span { display: block; }
+.pair .detail { margin-top: 2px; font-size: 0.88rem; font-weight: 400; color: var(--text-muted); }
+
+/* ---- the dialogue box, with the battle menu beside it ---- */
+
+.page-foot { flex: none; display: flex; gap: 10px; margin-block: 12px 26px; }
+/* One height at each size, for three lines of text, so that the page above stays put
+   whatever the cursor is on. A longer meaning is cut here and whole in its entry. */
+.page-help { flex: 1; min-width: 0; height: 108px; overflow: auto; scrollbar-width: none; }
+#help-text { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.page-help > div { min-width: 0; }
+.page-help img { width: 42px; height: 42px; }
+.page-help.error #help-text { color: var(--danger); }
+
+.commands { flex: none; display: flex; width: 236px; }
+.command-list { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.command-list.grid { display: grid; grid-template-columns: 1fr 1fr; align-content: center; }
+.command { padding-left: 24px; cursor: pointer; }
+.command .px-name { width: 100%; min-height: 29px; font-size: 1rem; }  /* Two of them fit beside the smallest dialogue box. */
+.command .px-name:disabled { cursor: default; color: var(--text-disabled, #8c9bad); }
+
+/* ---- nothing here yet ---- */
+
+.empty-state { display: grid; place-content: center; justify-items: center; gap: 6px; min-height: 44vh; text-align: center; color: var(--text-muted); }
+.empty-state img { width: 84px; height: 84px; margin-bottom: 12px; }
+.empty-state h3 { font-size: 1.06rem; font-weight: 500; color: var(--text-bright); }
+.empty-state p { max-width: 44ch; text-wrap: balance; }
+
+/* ---- what opens over the page ---- */
+
+.drop-menu { position: fixed; z-index: 3000; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+
+dialog.pop-up, .pop-up-layer {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 14px;
+    border: 0;
+    background: var(--scrim, rgba(8, 10, 12, 0.7));
+    color: var(--text-main);
+}
+dialog.pop-up::backdrop { background: none; }
+dialog.pop-up[open], .pop-up-layer { display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; }
+.pop-up-layer { z-index: 1000; }
+.pop-up-card { display: flex; flex-direction: column; width: min(520px, 100%); max-height: 100%; }
+.pop-up-card > * { margin-inline: 20px; }
+.pop-up-card h2 { margin-top: 4px; font-size: 1.25rem; font-weight: 600; line-height: 1.3; color: var(--text-bright); }
+.pop-up-card h2 + p { margin-top: 6px; }
+.pop-up-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-block: 22px 8px; }
+
+/* ---- smaller windows ---- */
+
+@media (max-height: 755px) {
+    :root { --heading-height: 68px; }
+    .sidebar-nav .px-nav { min-height: 38px; padding-block: 7px; }
+    .sidebar-actions { padding-bottom: 17px; }
+    .px-row { padding-block: 6px; }
+    .page-content { padding-block: 8px; }
+    .page-foot { margin-block: 6px 17px; }
+    .page-help { height: 100px; padding-block: 2px; }
+}
+
+@media (max-height: 625px) {
+    :root { --heading-height: 56px; }
+    .sidebar-actions { padding-block: 10px; }
+    .row-heading { margin: 9px 0 0; }
+    .px-row { min-height: 42px; padding-block: 3px; }
+    .page-foot { margin-block: 5px 12px; }
+    .page-help { height: 96px; padding-block: 0; }
+}
+
+@media (max-width: 950px) {
+    :root { --sidebar-width: 195px; }
+    .sidebar { padding: 0 11px; }
+    .sidebar-nav .px-nav { gap: 10px; padding-inline: 11px; font-size: 0.88rem; }
+    .nav-trigger h1 { font-size: 1.13rem; }
+    #sync-line { padding-inline: 11px; }
+    .page-tabs { gap: 22px; }
+    .px-row { gap: 14px; }
+    .page-help { gap: 16px; padding-inline: 8px; font-size: 1rem; }
+    .page-help p + p:not(:empty) { font-size: 0.88rem; }
+    .commands { width: 210px; }
+}
+
+/* Fold the sidebar into a bar. The title opens the menu of places. */
+@media (max-width: 760px) {
+    :root { --gutter: 18px; --heading-height: 55px; }
+    .app { flex-direction: column; }
+    .sidebar {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        width: 100%;
+        padding: 0 var(--gutter);
+        border-right: 0;
+        border-bottom: 1px solid var(--line-soft, #26303b);
+    }
+    .sidebar-header { min-width: 0; }
+    .nav-trigger.nav-trigger { width: auto; padding: 0; }
+    .nav-trigger h1 { flex: none; font-size: 1rem; }
+    .nav-trigger.nav-trigger.nav-trigger::before { left: -13px; width: 7px; height: 11px; }
+    .nav-trigger .app-logo { width: 21px; height: 21px; }
+    .sidebar-nav { display: none; }
+    .sidebar-actions { flex: 0 1 auto; flex-direction: row; align-items: center; min-width: 0; padding: 0; }
+    .sidebar-actions .px-button { flex: none; width: auto; min-height: 34px; padding-block: 5px; white-space: nowrap; }
+    #sync-line { padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .page-title { font-size: 1.3rem; }
+    .page-foot { margin-block: 5px 14px; }
+}
+
+@media (max-width: 535px) {
+    :root { --gutter: 13px; }
+    .sidebar-actions kbd { display: none; }
+    .page-tabs { gap: 16px; }
+    .page-tabs .px-tab { padding-bottom: 11px; font-size: 0.85rem; }
+    .px-row { gap: 8px; }
+    .current .px-name.px-name::before { left: -11px; width: 7px; height: 11px; }
+    .command.current .px-name.px-name::before { left: -16px; }
+    .control { width: 150px; font-size: 0.88rem; }
+    .control.long { width: 190px; }
+    .control .px-stepper { grid-template-columns: 26px minmax(0, 1fr) 26px; margin-right: -6px; }
+    .page-foot { gap: 6px; }
+    .page-foot:has(.commands:not([hidden])) { flex-direction: column; }
+    .commands { width: auto; }
+    .page-help { height: 112px; padding: 2px 4px; gap: 12px; align-items: flex-start; font-size: 0.94rem; }
+    .page-foot:has(.commands:not([hidden])) .page-help { flex: none; height: 94px; }
+    .page-help img { width: 28px; height: 28px; }
+    .nav-menu { gap: 2px; }
+    .nav-menu-item.nav-menu-item { gap: 9px; padding-right: 4px; font-size: 0.94rem; }
+}

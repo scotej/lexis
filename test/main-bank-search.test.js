@@ -61,7 +61,7 @@ test("typing a bank prefix filters entries without changing totals, export or op
   assert.equal($("bank-search-tools").hidden, false);
   assert.match($("bank-search-status").textContent, /No words start with/);
   $("bank-export").click();
-  assert.match($("export-count").textContent, /4 words · all entries included/);
+  assert.match($("export-count").textContent, /4 words, with every meaning/);
   $("bank-search-clear").click();
   assert.deepEqual(headwords(), ["austere", "pragmatic", "profound", "reproach"]);
   assert.equal(pragmatic().querySelector(".entry-body").hidden, false);

@@ -1,6 +1,7 @@
 import { BANK_ORDERS, listWords } from './core/bank.js';
 import { relatedFingerprint, relatedWords } from './core/related.js';
 import { createBankPdf } from './core/pdf.js';
+import { sentence } from './menu.js';
 
 /** Presentation state only. Rendering never starts an AI request. */
 export function installBankTools({ document = globalThis.document, getWords, getAiSettings, onChange,
@@ -14,6 +15,8 @@ export function installBankTools({ document = globalThis.document, getWords, get
       const option = document.createElement('option');
       option.value = value;
       option.textContent = label;
+      // Choosing it in the bank sends the request, so this is said before.
+      if (value === 'related') option.dataset.help = 'AI puts words with related meanings together.|Sends words, definitions and synonyms to your provider, which bills for it. OpenRouter keys limited to free models use your chat model instead.';
       select.append(option);
     }
   }
@@ -22,7 +25,7 @@ export function installBankTools({ document = globalThis.document, getWords, get
   let sortJob = null;
   let exportJob = null;
   const status = (id, message, error = false) => {
-    $(id).textContent = message;
+    $(id).textContent = sentence(message);
     $(id).classList.toggle('error', error);
     $(id).hidden = !message;
   };
@@ -37,7 +40,7 @@ export function installBankTools({ document = globalThis.document, getWords, get
       cache = null;
       if (sort.value === 'related') {
         sort.value = standard;
-        status('bank-order-status', 'The bank changed. Choose related meanings — AI to sort it again.');
+        status('bank-order-status', 'The bank changed. Choose Related meanings to sort it again.');
       }
     }
     $('bank-tools').hidden = !words.length;
@@ -58,7 +61,7 @@ export function installBankTools({ document = globalThis.document, getWords, get
       const byName = new Map(words.map(word => [word.word, word]));
       return cache.names.map(name => byName.get(name));
     }
-    if (!getAiSettings()?.key && words.length > 1) throw new Error('Add your OpenAI or OpenRouter key in settings → ai assist first.');
+    if (!getAiSettings()?.key && words.length > 1) throw new Error('Add your OpenAI or OpenRouter key in Settings → AI assist first.');
     const result = await sortRelated(words, getAiSettings(), { signal: ctl.signal, onProgress: progress });
     ctl.signal.throwIfAborted();
     // Cache only a complete permutation, even if a future sorter changes.
@@ -79,7 +82,7 @@ export function installBankTools({ document = globalThis.document, getWords, get
     const job = { ctl: new AbortController(), fingerprint: relatedFingerprint(words) };
     sortJob = job;
     $('bank-sort-cancel').hidden = false;
-    status('bank-order-status', 'comparing related meanings…');
+    status('bank-order-status', 'Comparing related meanings…');
     onChange();
     try {
       await orderedRelated(words, job.ctl, text => {
@@ -112,7 +115,7 @@ export function installBankTools({ document = globalThis.document, getWords, get
     displayWords();
     if (!getWords().length) return;
     exportOrder.value = sort.value;
-    $('export-count').textContent = `${getWords().length} word${getWords().length === 1 ? '' : 's'} · all entries included`;
+    $('export-count').textContent = `${getWords().length} word${getWords().length === 1 ? '' : 's'}, with every meaning and study detail.`;
     status('export-status', '');
     updateExportNote();
     dialog.showModal();
@@ -127,7 +130,7 @@ export function installBankTools({ document = globalThis.document, getWords, get
     exportJob = ctl;
     $('export-save').disabled = true;
     exportOrder.disabled = true;
-    status('export-status', 'preparing PDF…');
+    status('export-status', 'Preparing the PDF…');
     const words = structuredClone(getWords());
     const order = exportOrder.value;
     const date = new Date();
@@ -136,12 +139,12 @@ export function installBankTools({ document = globalThis.document, getWords, get
         ? await orderedRelated(words, ctl, text => { if (exportJob === ctl) status('export-status', text); })
         : listWords({ words }, order);
       ctl.signal.throwIfAborted();
-      status('export-status', 'preparing PDF…');
+      status('export-status', 'Preparing the PDF…');
       const bytes = await createPdf(ordered, { orderLabel: BANK_ORDERS.find(([value]) => value === order)[1], date });
       ctl.signal.throwIfAborted();
       const saved = await savePdf(bytes, `lexis-word-bank-${date.toISOString().slice(0, 10)}.pdf`);
       ctl.signal.throwIfAborted();
-      status('export-status', saved === false ? 'Save cancelled.' : `PDF ready · ${words.length} word${words.length === 1 ? '' : 's'}.`);
+      status('export-status', saved === false ? 'Save cancelled.' : `The PDF is ready, with ${words.length} word${words.length === 1 ? '' : 's'}.`);
     } catch (error) {
       if (!ctl.signal.aborted) status('export-status', String(error.message ?? error), true);
     } finally {

@@ -28,10 +28,11 @@ export function installBankSearch({ document = globalThis.document, onChange }) 
         : words;
       $("bank-search-tools").hidden = !words.length;
       clear.hidden = !input.value;
-      status.hidden = !query || !words.length;
+      // With no match the list is empty, and says so itself.
+      status.hidden = !query || !words.length || !matches.length;
       status.textContent = !query || !words.length ? ""
         : matches.length
-          ? `${matches.length} of ${words.length} words start with “${input.value.trim()}”.`
+          ? `${matches.length} of ${words.length} words start${matches.length === 1 ? "s" : ""} with “${input.value.trim()}”.`
           : `No words start with “${input.value.trim()}”.`;
       return matches;
     },

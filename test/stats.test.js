@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
 import * as bankModel from "../src/core/bank.js";
 import { mergeBanks } from "../src/core/merge.js";
 import { newSrs } from "../src/core/srs.js";
 import { buildStats } from "../src/core/stats.js";
+import { installStatsView, renderStatsView } from "../src/stats-view.js";
 
 const DAY = "2026-08-11";
 
@@ -108,4 +110,28 @@ test("stats reject malformed ranges instead of silently producing nonsense", () 
   assert.throws(() => buildStats(bankModel.emptyBank(), "2026-02-31", 30), /valid ISO date/);
   assert.throws(() => buildStats(bankModel.emptyBank(), DAY, 0), /between 1 and 366/);
   assert.throws(() => buildStats(bankModel.emptyBank(), DAY, 367), /between 1 and 366/);
+});
+
+test("a press beside the days leaves the cursor on its day", (t) => {
+  const { window } = new JSDOM(`<div class="app">
+    <nav class="sidebar-nav"><button data-view="essay"></button></nav>
+    <main><section id="view-essay"></section></main></div>`);
+  globalThis.document = window.document;
+  t.after(() => { delete globalThis.document; window.close(); });
+  const bank = bankModel.emptyBank();
+  bank.words = [entry("demise")];
+  installStatsView();
+  renderStatsView(bank);
+
+  // jsdom doesn't move the focus on a press, so ask whether the browser still would.
+  const takesFocus = (selector) =>
+    document.querySelector(selector).dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  assert.ok(takesFocus(".stats-days"), "nothing to keep before the cursor is on a day");
+  document.querySelector(".stats-day").focus();
+  for (const nothing of [".stats-days", ".stats-chart h3", ".facts", "#stats-title"]) {
+    assert.ok(!takesFocus(nothing), `${nothing} takes the focus away`);
+  }
+  for (const something of [".stats-day:last-child i", '[data-view="essay"]']) {
+    assert.ok(takesFocus(something), `${something} can't get the focus`);
+  }
 });

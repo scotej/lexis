@@ -1,4 +1,5 @@
 import { buildStats } from "./core/stats.js";
+import { describe, say } from "./menu.js";
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -7,52 +8,75 @@ function el(tag, className, text) {
   return node;
 }
 
-function formatDate(date, options = { day: "numeric", month: "short" }) {
+function formatDate(date, options) {
   return new Date(`${date}T00:00:00`).toLocaleDateString("en-AU", options);
 }
 
-function metric(label, value, note) {
-  const card = el("div", "stats-metric");
-  card.append(el("span", "stats-metric-label", label), el("strong", "stats-metric-value", value));
-  if (note) card.append(el("span", "stats-metric-note", note));
-  return card;
+const plural = (count, noun) => `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
+
+const dayAndMonth = (date) => formatDate(date, { day: "numeric", month: "long" });
+
+/** A number over its name, for what can be read but not changed. */
+function fact(value, name) {
+  const node = el("div", "fact");
+  node.append(el("dd", null, String(value)), el("dt", null, name));
+  return node;
 }
 
-function chart(title, total, points, key, noun, className = "") {
-  const section = el("section", `stats-chart-card ${className}`.trim());
-  const head = el("div", "stats-chart-head");
-  head.append(el("h2", "stats-chart-title", title), el("span", "stats-chart-total", total));
-  section.append(head);
+/**
+ * A column for each day. `explain` says how much one day had, for the dialogue
+ * box and for screen readers.
+ *
+ * Every column is a stop for the arrow keys, but only one of them is a stop for
+ * Tab, or getting past the charts would take sixty presses.
+ */
+function chart(title, points, key, explain) {
+  const section = el("section", `stats-chart stats-${key}`);
+  const heading = el("h3", "px-section", title);
+  const total = points.reduce((sum, point) => sum + point[key], 0);
+  heading.append(el("span", null, `${total.toLocaleString()} in ${points.length} days`));
 
-  const values = points.map((point) => point[key]);
-  const max = Math.max(1, ...values);
-  const bars = el("div", "stats-chart");
-  bars.style.gridTemplateColumns = `repeat(${points.length}, minmax(2px, 1fr))`;
-  bars.setAttribute("aria-label", `${title}, daily over the last ${points.length} days`);
+  const days = el("div", "stats-days");
+  days.setAttribute("role", "group");
+  days.setAttribute("aria-label", `${title}, day by day`);
+  days.style.setProperty("--days", points.length);
 
-  points.forEach((point) => {
+  // A month of one word a day should look steady, not like a row of records.
+  const max = Math.max(2, ...points.map((point) => point[key]));
+  const last = points.length - 1;
+  points.forEach((point, i) => {
     const value = point[key];
-    const bar = el("span", "stats-bar");
-    const fill = el("span", "stats-bar-fill");
-    if (value > 0) {
-      fill.style.height = `${Math.max(5, (value / max) * 100)}%`;
-      bar.tabIndex = 0;
-      bar.setAttribute(
-        "aria-label",
-        `${formatDate(point.date, { weekday: "short", day: "numeric", month: "short" })}: ${value} ${noun}${value === 1 ? "" : "s"}`
-      );
-      bar.title = bar.getAttribute("aria-label");
-    } else {
-      fill.style.height = "0";
-      bar.setAttribute("aria-hidden", "true");
+    const day = el("span", "stats-day stop");
+    const name = formatDate(point.date, { weekday: "long", day: "numeric", month: "long" });
+    const text = `${name}: ${explain(value).replace(/^0 /, "no ")}.`;
+    day.dataset.key = `${key} ${point.date}`;
+    day.tabIndex = i === last ? 0 : -1;
+    day.setAttribute("role", "img");
+    day.setAttribute("aria-label", text);
+    describe(day, { text });
+    const column = el("i", value ? null : "off");
+    if (value) column.style.setProperty("--level", `${(value / max) * 100}%`);
+    day.append(column);
+    // One date a week, and the two ends.
+    if (i === last || (i % 7 === 0 && last - i > 3)) {
+      day.append(el("span", "stats-date", formatDate(point.date, { day: "numeric", month: "short" })));
     }
-    bar.append(fill);
-    bars.append(bar);
+    days.append(day);
   });
 
-  const axis = el("div", "stats-chart-axis");
-  axis.append(el("span", null, formatDate(points[0].date)), el("span", null, formatDate(points.at(-1).date)));
-  section.append(bars, axis);
+  days.addEventListener("focusin", ({ target }) => {
+    for (const day of days.querySelectorAll('[tabindex="0"]')) day.tabIndex = -1;
+    target.tabIndex = 0;
+  });
+  // The focus is the cursor here, for the mouse too. A column that lit up under a
+  // resting mouse would be a second one as soon as the arrow keys moved on.
+  days.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || event.buttons) return;
+    const day = event.target.closest(".stats-day");
+    if (day && day !== document.activeElement) day.focus({ preventScroll: true });
+  });
+
+  section.append(heading, days);
   return section;
 }
 
@@ -65,16 +89,35 @@ export function installStatsView() {
   style.dataset.lexisStats = "";
   document.head.append(style);
 
-  const button = el("button", "rail-link", "stats");
-  button.dataset.view = "stats";
-  const links = document.querySelector(".rail-links");
-  const essayLink = links.querySelector('[data-view="essay"]');
-  links.insertBefore(button, essayLink);
+  const link = el("button", "px-nav");
+  link.type = "button";
+  link.dataset.view = "stats";
+  const icon = el("img");
+  icon.src = "icons/stats.svg";
+  icon.alt = "";
+  link.append(icon, el("span", null, "Stats"));
+  const links = document.querySelector(".sidebar-nav");
+  links.insertBefore(link, links.querySelector('[data-view="essay"]'));
 
   const view = el("section", "view");
   view.id = "view-stats";
+  view.setAttribute("aria-labelledby", "stats-title");
+  const bar = el("header", "top-bar");
+  const title = el("h2", "page-title", "Stats");
+  title.id = "stats-title";
+  bar.append(title, el("p", "page-note"));
+  const scroll = el("div", "content-scroll");
+  scroll.append(el("div", "page-content"));
+  view.append(bar, scroll);
   const essayView = document.getElementById("view-essay");
   essayView.parentNode.insertBefore(view, essayView);
+
+  // A press on nothing in particular, such as the gap between two columns, takes the
+  // focus away. The dialogue box still explains that day, so the cursor stays on it.
+  document.addEventListener("mousedown", (event) => {
+    if (!document.activeElement?.matches(".stats-day")) return;
+    if (!event.target.closest("button, input, select, textarea, a, label, [tabindex]")) event.preventDefault();
+  });
 }
 
 export function renderStatsView(bank) {
@@ -82,63 +125,49 @@ export function renderStatsView(bank) {
   if (!view) return;
 
   const stats = buildStats(bank);
-  view.replaceChildren();
+  const { totals, window: recent } = stats;
+  const note = view.querySelector(".page-note");
+  const page = view.querySelector(".page-content");
 
-  const head = el("header", "view-head");
-  head.append(
-    el("p", "eyebrow", "statistics"),
-    el(
-      "p",
-      "lede",
-      `Your activity over the last ${stats.days} days, from ${formatDate(stats.start)} to ${formatDate(stats.end)}.`
-    )
-  );
-
-  const metrics = el("div", "stats-metrics");
-  metrics.append(
-    metric("bank", String(stats.totals.words), "words"),
-    metric("reviews", String(stats.totals.reviews), "recorded"),
-    metric("streak", String(stats.totals.streak), stats.totals.streak === 1 ? "day" : "days"),
-    metric("essay uses", String(stats.totals.essay_uses), "logged")
-  );
-
-  const charts = el("div", "stats-charts");
-  charts.append(
-    chart(
-      "words added",
-      `${stats.window.added} in ${stats.days}d`,
-      stats.daily,
-      "added",
-      "word",
-      "stats-chart-added"
-    ),
-    chart(
-      "reviews",
-      `${stats.window.reviews} in ${stats.days}d`,
-      stats.daily,
-      "reviews",
-      "review",
-      "stats-chart-reviews"
-    )
-  );
-
-  view.append(head, metrics, charts);
-
-  if (stats.history.limited) {
-    view.append(
-      el(
-        "p",
-        "stats-note",
-        "Older bank data did not store every review event, so pre-update history can only recover each surviving word’s latest known review. Activity recorded by this version remains in these statistics even if the word is later removed."
-      )
-    );
-  } else {
-    view.append(
-      el(
-        "p",
-        "stats-note",
-        "Recorded activity remains in these statistics even if the word is later removed."
-      )
-    );
+  // Activity outlives its word, so an empty bank can still have some.
+  if (!recent.active_days && !Object.values(totals).some(Boolean)) {
+    const empty = el("div", "empty-state");
+    const icon = el("img");
+    icon.src = "icons/stats.svg";
+    icon.alt = "";
+    empty.append(icon, el("h3", null, "Nothing to count yet"), el("p", null, "Add words to your bank first."));
+    note.textContent = "";
+    page.replaceChildren(empty);
+    say("You have no activity yet.", "Every word you add or review is counted here.", "stats");
+    return;
   }
+
+  note.textContent = `${dayAndMonth(stats.start)} to ${dayAndMonth(stats.end)}`;
+
+  const facts = el("dl", "facts");
+  facts.append(
+    fact(totals.words.toLocaleString(), "Words"),
+    fact(totals.reviews.toLocaleString(), "Reviews"),
+    fact(plural(totals.streak, "day"), "Streak"),
+    fact(totals.essay_uses.toLocaleString(), "Essay uses")
+  );
+
+  // A sync can redraw this at any moment. The cursor stays on its day.
+  const held = page.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  page.replaceChildren(
+    facts,
+    chart("Words added", stats.daily, "added", (count) => `${plural(count, "word")} added`),
+    chart("Reviews", stats.daily, "reviews", (count) => plural(count, "review"))
+  );
+
+  say(
+    recent.active_days
+      ? `You were active on ${recent.active_days} of the last ${stats.days} days.`
+      : `You weren’t active in the last ${stats.days} days.`,
+    stats.history.limited
+      ? "Older versions kept only the last review of each word, so earlier ones can’t be counted."
+      : "Removing a word keeps what you did with it.",
+    "stats"
+  );
+  if (held) page.querySelector(`[data-key="${held}"]`)?.focus({ preventScroll: true });
 }

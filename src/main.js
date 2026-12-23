@@ -25,6 +25,23 @@ import {
   saveConflictLog,
   clearConflictLog,
 } from "./core/conflict.js";
+import {
+  describe,
+  forgetHelp,
+  installMenu,
+  isOn,
+  redraw,
+  refreshHelp,
+  releaseNotice,
+  resetMenu,
+  resumeNotice,
+  say,
+  sentence,
+  setSwitch,
+  showCommands,
+} from "./menu.js";
+import { closeMenu, installDropdowns, suggest } from "./dropdown.js";
+import { installTitleMenu } from "./title-menu.js";
 import { installStatsView, renderStatsView } from "./stats-view.js";
 import {
   initTypingView,
@@ -66,6 +83,16 @@ function el(tag, className, text) {
 
 const $ = (id) => document.getElementById(id);
 
+/** A button in the house style. `kind` is primary, danger, small or a mix. */
+function button(label, onClick, kind = "") {
+  const node = el("button", `px-button ${kind}`.trim(), label);
+  node.type = "button";
+  if (onClick) node.addEventListener("click", onClick);
+  return node;
+}
+
+const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
 function isEditingTarget(target = document.activeElement) {
   return Boolean(
     target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName)
@@ -88,15 +115,15 @@ let sessionKey = null;
  * possible way to tell someone their work isn't being saved.
  */
 async function mutate(action) {
+  const status = $("save-status");
   try {
     await action();
+    status.hidden = true;
   } catch (err) {
     console.error(err);
-    applySyncStatus({
-      text: `couldn’t save — ${String(err.message ?? err)}`,
-      kind: "error",
-      enabled: true,
-    });
+    // In the dialogue box, where the result of every action is.
+    status.textContent = `Couldn’t save that (${String(err.message ?? err)})`;
+    status.hidden = false;
   }
 }
 
@@ -104,51 +131,68 @@ async function mutate(action) {
 
 installStatsView();
 installTypingView();
+installDropdowns();
+installMenu();
+installTitleMenu({ onOpenPlace: (name) => switchView(name) });
 
-const railLinks = document.querySelectorAll(".rail-link[data-view]");
-railLinks.forEach((btn, i) => {
-  btn.addEventListener("click", () => switchView(btn.dataset.view));
-  btn.title = `shortcut: ${i + 1}`;
-  btn.setAttribute("aria-keyshortcuts", String(i + 1));
+const placeLinks = document.querySelectorAll(".sidebar-nav .px-nav");
+placeLinks.forEach((link, i) => {
+  // Going along the sidebar with the arrow keys clicks each link in turn. That
+  // must not hand the keyboard to the typing test on the way past.
+  link.addEventListener("click", (event) => switchView(link.dataset.view, { takeFocus: event.isTrusted }));
+  link.setAttribute("aria-keyshortcuts", String(i + 1));
 });
 
 const aboutDialog = $("about-dialog");
-$("rail-about").addEventListener("click", () => aboutDialog.showModal());
+$("about-open").addEventListener("click", () => aboutDialog.showModal());
+$("ai-data-open").addEventListener("click", () => $("ai-data-dialog").showModal());
+document.querySelectorAll("dialog.pop-up").forEach((dialog) => {
+  // The dialog fills the window so that the page dims evenly. A click beside the
+  // card is a click on the page behind it.
+  dialog.addEventListener("click", (event) => {
+    if (event.target !== dialog) return;
+    const cancelled = dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    if (cancelled) dialog.close();
+  });
+});
 
-const mainColumn = document.querySelector("main");
+const appFrame = document.querySelector(".app");
+const activeView = () => document.querySelector(".view.active")?.id.replace(/^view-/, "");
 
-function switchView(name) {
-  // The gate overlays the rail but doesn't inert it, so a keyboard user can
-  // still reach these buttons before the app exists.
+function switchView(name, { takeFocus = true } = {}) {
+  // The gate overlays the app but the keyboard shortcuts still arrive before the
+  // app exists.
   if (!app) return;
   // The typing test holds the keyboard while it is on screen. Leaving must
   // hand it back, or “/” and the digit shortcuts stay swallowed by a field
   // nobody can see.
   if (name !== "typing") suspendTypingView();
-  railLinks.forEach((b) => b.classList.toggle("active", b.dataset.view === name));
+  placeLinks.forEach((link) => {
+    if (link.dataset.view === name) link.setAttribute("aria-current", "true");
+    else link.removeAttribute("aria-current");
+  });
   document.querySelectorAll(".view").forEach((v) => {
     v.classList.toggle("active", v.id === `view-${name}`);
   });
   // Safari/WKWebView does not always focus clicked buttons on macOS. The
   // field from the previous view must not keep swallowing keyboard shortcuts
   // after its view disappears.
-  if (document.activeElement?.closest?.(".view:not(.active)")) {
+  if (document.activeElement?.closest?.(".view:not(.active), #commands")) {
     document.activeElement.blur();
   }
-  // Every view shares one scrolling column, so arriving at a short view from
-  // halfway down a long one used to land below everything it contains — most
-  // visibly on the typing test, whose whole screen is one window high and
-  // which was simply not there when you pressed “type”.
-  mainColumn.scrollTop = 0;
-  // On narrow screens the document scrolls instead of the main column.
-  document.documentElement.scrollTop = 0;
-  document.body.scrollTop = 0;
+  // Every place opens at its top, without a cursor and without the last place's
+  // commands beside the dialogue box.
+  resetMenu();
+  $("commands").hidden = true;
+  resumeNotice($(`view-${name}`));
+  document.querySelectorAll(".view.active .content-scroll").forEach((list) => { list.scrollTop = 0; });
+  paintSyncStatus();
   if (name === "bank") renderBank();
   if (name === "today") renderToday();
   if (name === "review") startReview();
   if (name === "stats") renderStatsView(app.getBank());
-  if (name === "typing") renderTypingView();
-  if (name === "essay") updateEssayCount();
+  if (name === "typing") renderTypingView({ takeFocus });
+  if (name === "essay") renderEssay();
   if (name === "sync") renderSync();
   if (name === "settings") {
     renderSettings();
@@ -159,19 +203,47 @@ function switchView(name) {
   }
 }
 
-// 1–8 jump straight to a view, top to bottom, matching the rail. Bare digits
+/* ---- the tabs above a page ---- */
+
+function showPanel(id) {
+  const panel = $(id);
+  const view = panel.closest(".view");
+  for (const tab of view.querySelectorAll(".px-tab[data-panel]")) {
+    const open = tab.dataset.panel === id;
+    if (open) tab.setAttribute("aria-current", "true");
+    else tab.removeAttribute("aria-current");
+    $(tab.dataset.panel).hidden = !open;
+  }
+  view.querySelectorAll("[data-tools]").forEach((tools) => { tools.hidden = tools.dataset.tools !== id; });
+  view.querySelector(".content-scroll").scrollTop = 0;
+}
+
+document.querySelectorAll(".px-tab[data-panel]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    showPanel(tab.dataset.panel);
+    forgetHelp();
+    releaseNotice();
+    const view = activeView();
+    if (view === "bank") sayBank();
+    if (view === "essay") sayEssay();
+    if (view === "sync") saySync();
+    if (view === "settings") saySettings();
+  });
+});
+
+// 1–8 jump straight to a view, top to bottom, matching the sidebar. Bare digits
 // rather than modifier chords — browsers keep ⌘/Ctrl+digit for their own
 // tabs, and bare Space already works this way during review. While the typing
 // test has the keyboard these stand aside on their own: isEditingTarget() is
 // true of its input, exactly as it is of the essay box.
 document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (aboutDialog.open) return;
+  if (document.querySelector("dialog[open]")) return;
   if (isEditingTarget()) return;
   if (!$("lookup").hidden) return;
   const digit = /^Digit([1-8])$/.exec(e.code);
   if (!digit) return;
-  switchView(railLinks[Number(digit[1]) - 1].dataset.view);
+  switchView(placeLinks[Number(digit[1]) - 1].dataset.view);
 });
 
 async function refreshCounts() {
@@ -182,6 +254,11 @@ async function refreshCounts() {
     $("count-bank").textContent = words.length || "";
     $("count-review").textContent = due.length || "";
     $("count-today").textContent = today.remaining || "";
+    for (const id of ["review-alert", "nav-alert"]) {
+      $(id).hidden = !due.length;
+      $(id).setAttribute("aria-label", `${plural(due.length, "review")} waiting`);
+    }
+    if (activeView() === "bank") sayBank();
   } catch {
     /* counts are decorative */
   }
@@ -189,17 +266,59 @@ async function refreshCounts() {
 
 /* ---- bank ---- */
 
-function senseNode(sense, index) {
-  const p = el("p", "sense");
-  p.append(
-    el("span", "sense-num", `${index + 1}`),
-    el("span", "sense-pos", sense.pos),
-    document.createTextNode(sense.def)
+/** A word's part of speech is its type, with the color of one. */
+const TYPES = {
+  noun: "noun", "proper noun": "noun", verb: "verb", adjective: "adjective", adverb: "adverb",
+  pronoun: "pronoun", preposition: "preposition", postposition: "preposition", particle: "preposition",
+  conjunction: "conjunction", determiner: "determiner", article: "determiner", numeral: "determiner",
+  interjection: "interjection", exclamation: "interjection", phrase: "phrase", idiom: "phrase",
+  proverb: "phrase", "prepositional phrase": "phrase", prefix: "phrase", suffix: "phrase",
+};
+
+function typeNode(pos) {
+  const node = el("span", "px-type", sentence(pos));
+  node.style.setProperty("--type", `var(--type-${TYPES[String(pos).toLowerCase()] ?? "other"})`);
+  return node;
+}
+
+const typesOf = (senses) => [...new Set(senses.map((sense) => sense.pos).filter(Boolean))];
+
+/**
+ * The numbered meanings. The types head their own meanings only when there is
+ * more than one, because the word's row already shows them.
+ */
+function sensesNode(senses) {
+  const list = el("div", "senses");
+  const labelled = typesOf(senses).length > 1;
+  let last = null;
+  senses.forEach((sense, i) => {
+    if (labelled && sense.pos !== last) list.append(typeNode(sense.pos));
+    last = sense.pos;
+    const node = el("div", "sense");
+    const text = el("div", "readable");
+    text.append(el("p", "sense-def", sense.def));
+    if (sense.example) text.append(el("p", "sense-example", `“${sense.example}”`));
+    node.append(el("span", "sense-num", `${i + 1}`), text);
+    list.append(node);
+  });
+  return list;
+}
+
+function synonymsNode(word) {
+  const node = el("div", "synonyms");
+  node.append(
+    el("h4", "px-heading", "Suggested for essays"),
+    el("p", "readable", word.synonyms.map((s) => s.word).join(" · "))
   );
-  if (sense.example) {
-    p.append(el("span", "sense-example", `“${sense.example}”`));
-  }
-  return p;
+  return node;
+}
+
+/** A link that opens the browser, for the dictionary's own page. */
+function sourceLink(label, url) {
+  const node = el("button", "px-link out", label);
+  node.type = "button";
+  node.addEventListener("click", () => platform.openUrl(url));
+  return node;
 }
 
 function dueLabel(word) {
@@ -207,22 +326,44 @@ function dueLabel(word) {
   const now = new Date();
   now.setHours(0, 0, 0, 0);
   const days = Math.round((due - now) / 86400000);
-  if (days <= 0) return { text: "due now", urgent: true };
-  if (days === 1) return { text: "due tomorrow", urgent: false };
-  return { text: `due in ${days}d`, urgent: false };
+  if (days <= 0) return { text: "Due now", urgent: true };
+  if (days === 1) return { text: "Due tomorrow", urgent: false };
+  return { text: `Due in ${days} days`, urgent: false };
 }
 
 const expandedWords = new Set();
 
+function practiceFacts(word) {
+  const practised = word.times_used ? `Practised ${plural(word.times_used, "time")}` : "Not practised yet";
+  const used = word.essay_uses
+    ? `used in essays ${plural(word.essay_uses, "time")}`
+    : "not used in an essay yet";
+  return `${practised}, ${used}.`;
+}
+
 function entryNode(word) {
   const wrap = el("article", "entry");
-  const head = el("button", "entry-head");
-  head.append(el("span", "headword", word.word));
-  if (word.phonetic) head.append(el("span", "phonetic", word.phonetic));
-  const firstPos = word.senses[0]?.pos;
-  if (firstPos) head.append(el("span", "entry-pos", firstPos));
+  wrap.dataset.key = word.word;
+  const head = el("button", "entry-head px-row");
+  head.type = "button";
+  const info = el("span", "info");
+  const name = el("span", "px-name headword", word.word);
+  name.dataset.word = word.word; // keeps room for the bold the cursor brings
+  info.append(name);
+  if (word.phonetic) info.append(el("span", "phonetic", word.phonetic));
+  const types = typesOf(word.senses);
+  types.slice(0, 3).forEach((pos) => info.append(typeNode(pos)));
+  // Open, a word with several types shows each over its own meanings instead.
+  wrap.classList.toggle("mixed", types.length > 1);
   const due = dueLabel(word);
-  head.append(el("span", `entry-due${due.urgent ? " due-now" : ""}`, due.text));
+  head.append(info, el("span", `entry-due${due.urgent ? " due-now" : ""}`, due.text));
+  // Pointing at a word reads it, like the entry of a Pokémon in the Ankidex. An open
+  // one can be read where it is.
+  describe(head, () => (expandedWords.has(word.word) ? null : {
+    text: word.senses[0]?.def ?? "",
+    detail: practiceFacts(word),
+    icon: "bank",
+  }));
   wrap.append(head);
 
   const body = el("div", "entry-body");
@@ -235,44 +376,33 @@ function entryNode(word) {
   const ensureBody = () => {
     if (bodyBuilt) return;
     bodyBuilt = true;
-    word.senses.forEach((s, i) => body.append(senseNode(s, i)));
+    body.append(sensesNode(word.senses));
+    if (word.synonyms.length) body.append(synonymsNode(word));
 
-    if (word.synonyms.length) {
-      const syn = el("p", "synonyms");
-      syn.append(el("span", "syn-label", "for essays"));
-      syn.append(document.createTextNode(word.synonyms.map((s) => s.word).join(" · ")));
-      syn.append(el("span", "syn-note", "suggestions only — not saved to your bank"));
-      body.append(syn);
-    }
-
-    const meta = el("div", "entry-meta");
-    meta.append(
-      el(
-        "span",
-        null,
-        `${word.source} · practised ${word.times_used}× · essay uses ${word.essay_uses ?? 0}×`
+    const foot = el("div", "entry-foot");
+    const links = el("div", "entry-links");
+    links.append(el("span", "muted", word.source), sourceLink("View definition", word.source_url));
+    if (word.clarification_url) links.append(sourceLink("View clarification", word.clarification_url));
+    const actions = el("div", "entry-actions");
+    actions.append(
+      describe(
+        button("Remove", () =>
+          mutate(async () => {
+            await app.deleteWord(word.word);
+            expandedWords.delete(word.word);
+            renderBank();
+            refreshCounts();
+          }), "danger small"),
+        {
+          text: `Take “${word.word}” out of your bank.`,
+          detail: "What you did with it stays in your stats.",
+          icon: "bank",
+        }
       )
     );
-    const src = el("button", "link-quiet", "view definition");
-    src.addEventListener("click", () => platform.openUrl(word.source_url));
-    const clarification = word.clarification_url
-      ? el("button", "link-quiet", "view clarification")
-      : null;
-    clarification?.addEventListener("click", () => platform.openUrl(word.clarification_url));
-    const del = el("button", "link-quiet", "remove");
-    del.addEventListener("click", () =>
-      mutate(async () => {
-        await app.deleteWord(word.word);
-        expandedWords.delete(word.word);
-        renderBank();
-        refreshCounts();
-      })
-    );
-    meta.append(src);
-    if (clarification) meta.append(clarification);
-    meta.append(del);
-    body.append(meta);
-    attachWordTools(word.word, meta);
+    foot.append(links, actions);
+    body.append(foot);
+    attachWordTools(word.word, foot, actions);
   };
   if (!body.hidden) ensureBody();
   wrap.append(body);
@@ -286,8 +416,34 @@ function entryNode(word) {
       expandedWords.add(word.word);
       ensureBody();
     }
+    refreshHelp();
   });
   return wrap;
+}
+
+/** What the dialogue box says in the bank while nothing has the cursor. */
+function sayBank() {
+  if (!$("bank-upgrades").hidden) {
+    say(
+      "Type a simple word to find stronger ones for your essay.",
+      "Meanings can differ, so read the definition before you choose.",
+      "essay"
+    );
+    return;
+  }
+  const words = app.listWords().length;
+  if (!words) {
+    say("You can add several words at once. Separate them with spaces.", "Press / to look a word up without adding it.", "bank");
+    return;
+  }
+  const due = app.dueWords().length;
+  say(
+    due
+      ? `${plural(due, "word")} in your bank ${due === 1 ? "is" : "are"} due for review.`
+      : "Nothing in your bank is due for review.",
+    "Point at a word to read its meaning, or open it to see everything.",
+    "bank"
+  );
 }
 
 const bankTools = installBankTools({
@@ -318,8 +474,10 @@ async function renderBank() {
     if (!liveWords.has(word)) aiOpenDrawers.delete(key);
   }
   const list = $("word-list");
-  list.replaceChildren();
-  matches.forEach((w) => list.append(entryNode(w)));
+  redraw(list, () => {
+    list.replaceChildren(...matches.map(entryNode));
+    if (words.length && !matches.length) list.append(el("p", "none", $("bank-search-status").textContent));
+  });
   $("bank-empty").hidden = words.length > 0;
 
   const guide = $("guide-words");
@@ -353,7 +511,7 @@ addInput.addEventListener("input", () => {
 function describeAddition(result) {
   const added = result.added ?? result.batch ?? [result];
   const notes = [];
-  if (added.length) notes.push(`added “${added.map((entry) => entry.word).join(" · ")}”`);
+  if (added.length) notes.push(`added ${added.map((entry) => `“${entry.word}”`).join(", ")}`);
   for (const fix of result.corrected ?? []) {
     notes.push(
       fix.by === "ai"
@@ -365,7 +523,7 @@ function describeAddition(result) {
     notes.push(`ai wrote out “${rewrite.word}” from “${rewrite.root}”`);
   }
   for (const failure of result.failed ?? []) notes.push(failure.message);
-  return notes.join(" · ");
+  return notes.map((note) => `${sentence(note).replace(/\.$/, "")}.`).join(" ");
 }
 
 addForm.addEventListener("submit", async (e) => {
@@ -373,6 +531,7 @@ addForm.addEventListener("submit", async (e) => {
   const word = addInput.value.trim();
   if (!word) return;
   addInput.disabled = true;
+  $("add-submit").disabled = true;
   addStatus.hidden = false;
   addStatus.classList.remove("error");
   addStatus.textContent = `finding “${word.toLowerCase()}”…`;
@@ -400,6 +559,7 @@ addForm.addEventListener("submit", async (e) => {
     addStatus.classList.add("error");
   } finally {
     addInput.disabled = false;
+    $("add-submit").disabled = false;
     addInput.focus();
   }
 });
@@ -426,57 +586,101 @@ async function renderToday() {
 
 function drawToday(view) {
   const date = new Date(`${view.date}T00:00:00`);
-  $("today-date").textContent = date
-    .toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })
-    .toLowerCase();
-
-  const list = $("today-list");
-  list.replaceChildren();
+  $("today-date").textContent = date.toLocaleDateString("en-AU", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
   $("today-empty").hidden = view.items.length > 0;
 
+  const batch = plural(view.next_batch_size, "word");
   const refresh = $("today-refresh");
   refresh.disabled = !view.can_refresh;
-  refresh.title = view.can_refresh
-    ? `replace this list with another ${view.target}-word selection`
-    : "no alternative selection is available";
+  refresh.dataset.can = view.can_refresh ? "refresh" : "";
+  describe(refresh, {
+    text: `Swap this list for another ${plural(view.target, "word")}.`,
+    detail: "Words you have already used stay used.",
+    icon: "today",
+  });
 
-  const moreWrap = $("today-more-wrap");
-  const more = $("today-more");
-  moreWrap.hidden = !view.can_expand;
-  more.disabled = !view.can_expand;
-  more.textContent = `another ${view.next_batch_size} word${view.next_batch_size === 1 ? "" : "s"}`;
+  const used = view.items.length - view.remaining;
+  const progress = $("today-progress");
+  progress.hidden = !view.items.length;
+  progress.querySelector(".px-meter").style.setProperty(
+    "--level",
+    `${view.items.length ? (used / view.items.length) * 100 : 0}%`
+  );
+  $("today-count").textContent = `${used} of ${view.items.length} used`;
 
-  if (view.items.length) {
-    $("today-lede").textContent =
-      view.remaining === 0
-        ? view.can_expand
-          ? `All ${view.completed_today} used today. You can take another ${view.next_batch_size} word${view.next_batch_size === 1 ? "" : "s"} when you’re ready.`
-          : "All used. Your writing did the remembering today."
-        : `Work these into today’s writing — ${view.remaining} of ${view.items.length} to go. Ticking one schedules its next return.`;
-  } else {
-    $("today-lede").textContent = "";
+  const done = view.items.length > 0 && view.remaining === 0;
+  if (activeView() === "today") {
+    showCommands(done && view.can_expand ? [{
+      label: `Take another ${view.next_batch_size}`,
+      run: takeAnotherBatch,
+    }] : null);
+    if (!view.items.length) say("Words that are due come first.", "Press 1 to open your bank and add some.", "today");
+    else if (done) {
+      say(
+        `You used all ${plural(view.completed_today, "word")} today.`,
+        view.can_expand
+          ? `Take another ${batch} when you’re ready.`
+          : "Your writing did the remembering.",
+        "today"
+      );
+    } else {
+      say(
+        "Work these words into today’s writing.",
+        "Mark one as used and it comes back when it is due again.",
+        "today"
+      );
+    }
   }
 
-  view.items.forEach((item) => {
-    const row = el("div", `today-item${item.ticked ? " ticked" : ""}`);
-    const tick = el("button", "tick");
-    tick.setAttribute("aria-label", `mark ${item.word} as used`);
-    tick.setAttribute("aria-pressed", String(item.ticked));
-    tick.addEventListener("click", () => {
-      tick.disabled = true;
-      mutate(async () => {
-        try {
-          await app.tickWord(item.word, !item.ticked);
-          await renderToday();
-          await refreshCounts();
-        } finally {
-          // A failed save keeps the original row on screen for a retry.
-          if (tick.isConnected) tick.disabled = false;
-        }
-      });
+  const list = $("today-list");
+  redraw(list, () => list.replaceChildren(...view.items.map(todayRow)));
+  if (done) {
+    // The list is finished, which matters more than its last word.
+    forgetHelp();
+    refreshHelp();
+  }
+}
+
+function todayRow(item) {
+  const row = el("div", "px-row");
+  row.dataset.key = item.word;
+  const info = el("div", "info");
+  const name = el("button", "px-name stacked");
+  name.type = "button";
+  name.append(el("span", null, item.word), el("span", "detail", item.def));
+  info.append(name);
+
+  const tick = el("button", "px-switch");
+  tick.type = "button";
+  tick.setAttribute("aria-label", `${item.word} used today`);
+  tick.setAttribute("aria-pressed", String(item.ticked));
+  tick.append(el("span"));
+  setSwitch(tick, item.ticked, ["Used", "Not yet"]);
+  tick.addEventListener("click", () => {
+    tick.disabled = true;
+    mutate(async () => {
+      try {
+        await app.tickWord(item.word, !item.ticked);
+        await renderToday();
+        await refreshCounts();
+      } finally {
+        // A failed save keeps the original row on screen for a retry.
+        if (tick.isConnected) tick.disabled = false;
+      }
     });
-    row.append(tick, el("span", "today-word", item.word), el("span", "today-def", item.def));
-    list.append(row);
+  });
+  const control = el("div", "control");
+  control.append(tick);
+  row.append(info, control);
+  // Only a meaning that doesn't fit in its row has more to say.
+  return describe(row, () => {
+    const def = name.lastElementChild;
+    const cut = def.scrollWidth > def.clientWidth + 1 || def.scrollHeight > def.clientHeight + 1;
+    return cut ? { text: sentence(item.def), icon: "today" } : null;
   });
 }
 
@@ -490,10 +694,10 @@ $("today-refresh").addEventListener("click", async (event) => {
   });
   // A failed save leaves the button in place; let the user retry. A successful
   // render decides whether another rotation is possible.
-  if (button.isConnected && button.title.startsWith("replace")) button.disabled = false;
+  if (button.isConnected && button.dataset.can) button.disabled = false;
 });
 
-$("today-more").addEventListener("click", async (event) => {
+async function takeAnotherBatch(event) {
   const button = event.currentTarget;
   button.disabled = true;
   await mutate(async () => {
@@ -502,117 +706,166 @@ $("today-more").addEventListener("click", async (event) => {
     await refreshCounts();
   });
   // On failure the existing completed batch is still visible and expandable.
-  if (button.isConnected && !$("today-more-wrap").hidden) button.disabled = false;
-});
+  if (button.isConnected) button.disabled = false;
+}
 
 /* ---- review ---- */
 
 let queue = [];
 let reviewed = 0;
 let reviewSaving = false;
+let currentReveal = null;
+let gradeButtons = [];
+let gradeList = null; // the commands of the card being graded
+
+/** Too soon after turning a card to be an answer: the second half of a double tap. */
+const ANSWER_GUARD_MS = 250;
+
+const GRADES = [
+  { grade: "again", label: "Again" },
+  { grade: "hard", label: "Hard" },
+  { grade: "good", label: "Good" },
+  { grade: "easy", label: "Easy" },
+];
 
 function startReview() {
   // Keep the pending card and its disabled buttons when navigation returns
   // here before a save finishes. Rebuilding it would accept a second grade.
-  if (reviewSaving) return;
+  if (reviewSaving) {
+    $("commands").replaceChildren(gradeList);
+    $("commands").hidden = false;
+    askForGrade();
+    return;
+  }
   queue = app.dueWords();
   reviewed = 0;
   renderCard();
 }
 
+function askForGrade() {
+  forgetHelp();
+  say("How well did you know it?", "Your answer decides when the word comes back.", "review");
+}
+
 function renderCard() {
   const area = $("review-area");
-  area.replaceChildren();
-  const stage = el("div", "review-stage");
-  area.append(stage);
+  // A save can finish after the view was left. The card is ready for the way
+  // back, but the dialogue box and its commands belong to another place now.
+  const here = activeView() === "review";
+  const total = reviewed + queue.length;
+  $("review-progress").hidden = !queue.length;
+  $("review-count").textContent = `${reviewed + 1} of ${total}`;
+  $("review-progress").querySelector(".px-meter").style.setProperty(
+    "--level",
+    `${total ? (reviewed / total) * 100 : 0}%`
+  );
+  area.closest(".content-scroll").scrollTop = 0;
 
   if (!queue.length) {
     // Nothing left to turn over, so space must not still be reaching into the
     // last card's closure — it belonged to a stage that has been replaced.
     currentReveal = null;
-    stage.append(
-      el("p", "card-word", reviewed ? "done." : "nothing due."),
-      el(
-        "p",
-        "reveal-hint",
-        reviewed
-          ? `${reviewed} word${reviewed === 1 ? "" : "s"} reviewed. Come back tomorrow.`
-          : "Reviews return here as their intervals come up."
-      )
+    const done = el("div", "empty-state");
+    const image = el("img");
+    image.src = `icons/${reviewed ? "best" : "review"}.svg`;
+    image.alt = "";
+    done.append(
+      image,
+      el("h3", null, reviewed ? `${plural(reviewed, "word")} reviewed` : "Nothing is due"),
+      el("p", null, reviewed ? "Come back tomorrow." : "Words return here when it is time to see them again.")
     );
+    area.replaceChildren(done);
+    if (here) {
+      showCommands(null);
+      say(
+        reviewed ? "That was the last card." : "Practise in the meantime with today’s list or a typing test.",
+        reviewed ? "Words that you grade higher stay away longer." : "Press 2 or 4 to open them.",
+        "review"
+      );
+    }
     refreshCounts();
     return;
   }
 
   const word = queue[0];
-  stage.append(el("p", "review-progress", `${reviewed + 1} of ${reviewed + queue.length}`));
-  stage.append(el("p", "card-word", word.word));
-  if (word.phonetic) stage.append(el("p", "card-phonetic", word.phonetic));
-
-  const hint = el("p", "reveal-hint", "click or press space to reveal");
-  stage.append(hint);
+  const stage = el("div", "review-stage");
+  const front = el("div", "card-front");
+  front.append(el("p", "card-word", word.word));
+  if (word.phonetic) front.append(el("p", "phonetic", word.phonetic));
+  stage.append(front);
+  area.replaceChildren(stage);
 
   let revealed = false;
+  let revealedAt = 0;
   const reveal = () => {
     if (revealed) return;
     revealed = true;
-    hint.remove();
+    revealedAt = performance.now();
+    currentReveal = null;
+    stage.classList.add("revealed");
     const back = el("div", "card-back");
-    word.senses.forEach((s, i) => back.append(senseNode(s, i)));
-    if (word.synonyms.length) {
-      const syn = el("p", "synonyms");
-      syn.append(el("span", "syn-label", "for essays"));
-      syn.append(document.createTextNode(word.synonyms.map((s) => s.word).join(" · ")));
-      back.append(syn);
-    }
-    const grades = el("div", "grade-row");
-    [
-      ["again", "grade grade-again"],
-      ["hard", "grade"],
-      ["good", "grade"],
-      ["easy", "grade"],
-    ].forEach(([g, cls]) => {
-      const btn = el("button", cls, g);
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (reviewSaving) return;
-        reviewSaving = true;
-        grades.querySelectorAll("button").forEach((choice) => { choice.disabled = true; });
-        mutate(async () => {
-          try {
-            await app.gradeWord(word.word, g);
-            queue.shift();
-            if (g === "again") queue.push(word); // Anki-style: lapses return this session
-            reviewed += 1;
-            renderCard();
-          } catch (err) {
-            grades.querySelectorAll("button").forEach((choice) => { choice.disabled = false; });
-            throw err;
-          } finally {
-            reviewSaving = false;
-          }
-        });
-      });
-      grades.append(btn);
-    });
-    back.append(grades);
+    const types = typesOf(word.senses);
+    if (types.length === 1) front.append(typeNode(types[0]));
+    back.append(sensesNode(word.senses));
+    if (word.synonyms.length) back.append(synonymsNode(word));
     stage.append(back);
+
+    gradeButtons = showCommands(
+      GRADES.map(({ grade, label }) => ({
+        label,
+        run(event) {
+          // The key that turned the card must not also answer it.
+          if (event?.isTrusted && performance.now() - revealedAt < ANSWER_GUARD_MS) return;
+          gradeCard(word, grade);
+        },
+      })),
+      { className: "grade-row grid", label: "How well did you know it?", prefer: 2 }
+    );
+    gradeList = $("commands").firstElementChild;
+    askForGrade();
   };
 
   stage.addEventListener("click", reveal);
   stage.tabIndex = -1;
   currentReveal = reveal;
+  if (!here) return;
+  forgetHelp();
+  showCommands([{ label: "Show answer", run: reveal }]);
+  say(`Do you remember what “${word.word}” means?`, "Click the card, or press Space, to find out.", "review");
 }
 
-let currentReveal = null;
+function gradeCard(word, grade) {
+  if (reviewSaving) return;
+  reviewSaving = true;
+  const buttons = gradeButtons;
+  buttons.forEach((choice) => { choice.disabled = true; });
+  mutate(async () => {
+    try {
+      await app.gradeWord(word.word, grade);
+      queue.shift();
+      if (grade === "again") queue.push(word); // Anki-style: lapses return this session
+      reviewed += 1;
+      renderCard();
+    } catch (err) {
+      buttons.forEach((choice) => { choice.disabled = false; });
+      throw err;
+    } finally {
+      reviewSaving = false;
+    }
+  });
+}
+
 document.addEventListener("keydown", (e) => {
-  if (e.code !== "Space") return;
-  if (aboutDialog.open) return;
-  const reviewActive = $("view-review").classList.contains("active");
-  const typing = isEditingTarget();
-  if (reviewActive && currentReveal && !typing && $("lookup").hidden) {
+  if (e.code !== "Space" || e.repeat) return;
+  if (document.querySelector("dialog[open]")) return;
+  if (activeView() !== "review" || isEditingTarget() || !$("lookup").hidden) return;
+  if (currentReveal) {
     e.preventDefault();
     currentReveal();
+  } else if (!document.activeElement?.closest?.("#commands")) {
+    // The card is already turned. Space on the link that opened this view would
+    // start the session again.
+    e.preventDefault();
   }
 });
 
@@ -651,17 +904,66 @@ function loadEssayDraft() {
 
 function updateEssayCount() {
   const n = essayText.value.split(/\s+/).filter(Boolean).length;
-  essayCount.textContent = n ? `${n} words` : "";
+  essayCount.textContent = n ? plural(n, "word") : "";
+}
+
+function sayEssay() {
+  showCommands(null);
+  if (!$("essay-report").hidden) {
+    askToLog();
+    return;
+  }
+  if (!$("ai-review-output").hidden) {
+    say("This is advice, not a mark.", "Your teacher decides what counts.", "ai");
+    return;
+  }
+  say(
+    "Paste a draft to see which of your words it uses.",
+    "It is read on this device and never uploaded.",
+    "essay"
+  );
+}
+
+function renderEssay() {
+  updateEssayCount();
+  sayEssay();
+}
+
+function essayStatus(text, isError = false) {
+  const status = $("essay-status");
+  status.textContent = text;
+  status.classList.toggle("error", isError);
+  status.hidden = !text;
+}
+
+/** Opens a report beside the draft. The tabs appear with the first one. */
+function openReport(id) {
+  $("essay-tabs").hidden = false;
+  document.querySelector(`#essay-tabs [data-panel="${id}"]`).hidden = false;
+  showPanel(id);
+  // Feedback can arrive while another view has the dialogue box and its commands.
+  if (activeView() !== "essay") return;
+  forgetHelp();
+  sayEssay();
 }
 
 function clearEssayReport() {
   $("essay-report").replaceChildren();
+  loggable = null;
+  essayStatus(""); // whatever it says is about the draft as it was
   // The AI review reads the same draft, so it is equally stale the moment the
   // draft moves — and so is any review still in flight. Bumping the sequence
   // here is what actually discards that one: without it, feedback on the text
   // the student has since rewritten would land in this freshly emptied panel.
   aiSeq++;
   $("ai-review-output").replaceChildren();
+  if ($("essay-tabs").hidden) return;
+  $("essay-tabs").hidden = true;
+  document.querySelectorAll("#essay-tabs [data-panel]").forEach((tab) => {
+    tab.hidden = tab.dataset.panel !== "essay-draft";
+  });
+  showPanel("essay-draft");
+  if (activeView() === "essay") sayEssay();
 }
 
 essayText.addEventListener("input", () => {
@@ -677,108 +979,153 @@ $("essay-file").addEventListener("change", async (e) => {
   updateEssayCount();
   saveEssayDraft();
   clearEssayReport();
+  e.target.value = ""; // so the same file can be opened again after an edit
 });
+$("essay-open").addEventListener("click", () => $("essay-file").click());
 
-$("essay-check").addEventListener("click", async () => {
+/** A number over its name, for what can be read but not changed. */
+function factNode(value, name) {
+  const node = el("div", "fact");
+  node.append(el("dd", null, String(value)), el("dt", null, name));
+  return node;
+}
+
+/** The checked draft while its uses can still be logged, or null. */
+let loggable = null;
+let logging = false;
+
+$("essay-check").addEventListener("click", () => {
   const text = essayText.value;
+  if (!text.trim()) {
+    essayStatus("There is nothing to check yet. Paste your essay first.", true);
+    essayText.focus();
+    return;
+  }
+  if (!$("essay-ai-review").disabled) essayStatus(""); // unless AI is still reading
   const report = app.analyzeEssay(text);
   const out = $("essay-report");
   out.replaceChildren();
 
-  if (!text.trim()) {
-    out.append(el("p", "empty", "Nothing to check yet — paste your essay above."));
+  const facts = el("dl", "facts");
+  facts.append(
+    factNode(report.essay_words.toLocaleString(), "Words read"),
+    factNode(`${report.used.length} of ${report.bank_size}`, "Bank words used"),
+    factNode(report.used.reduce((sum, u) => sum + u.count, 0), "Uses in all")
+  );
+  out.append(facts);
+
+  if (report.used.length) {
+    const table = el("table", "px-table report-table");
+    const head = el("tr");
+    [["Word"], ["In your draft"], ["Uses", "number"]].forEach(([name, className]) => {
+      const cell = el("th", className, name);
+      cell.scope = "col";
+      head.append(cell);
+    });
+    const body = el("tbody");
+    report.used.forEach((u) => {
+      const row = el("tr");
+      const word = el("td", "report-word");
+      word.append(el("span", "headword", u.word));
+      if (u.in_today) word.append(el("span", "px-tag", "On today’s list"));
+      if (u.overused) word.append(el("span", "px-tag", "Overused"));
+      const lines = el("td", "readable");
+      u.sentences.forEach((line) => lines.append(el("p", "report-sentence", line)));
+      row.append(word, lines, el("td", "number", String(u.count)));
+      body.append(row);
+    });
+    const thead = el("thead");
+    thead.append(head);
+    table.append(thead, body);
+    out.append(table);
+  }
+
+  const notes = el("ul", "notes");
+  report.notes.forEach((n) => notes.append(el("li", null, sentence(n))));
+  if (report.unused_today.length) {
+    notes.append(el("li", null, `Still unused from today’s list: ${report.unused_today.join(", ")}.`));
+  }
+  if (notes.childElementCount) out.append(el("h3", "px-section", "Worth a look"), notes);
+
+  loggable = report.used.length ? { text, report } : null;
+  openReport("essay-report");
+});
+
+/** The question under a report: whether its uses count. */
+function askToLog() {
+  const back = { label: "Back to draft", run: () => {
+    showPanel("essay-draft");
+    releaseNotice();
+    sayEssay();
+    essayText.focus();
+  } };
+  if (!loggable) {
+    say(
+      $("essay-report").querySelector(".px-table")
+        ? "These uses are in each word’s total."
+        : "None of your bank words are in this draft yet.",
+      $("essay-report").querySelector(".px-table") ? "" : "Today’s list is a good place to start.",
+      "essay"
+    );
+    showCommands([back]);
     return;
   }
-
-  const summary = el("p", "report-summary");
-  if (report.used.length === 0) {
-    summary.textContent = `${report.essay_words} words read. None of your ${report.bank_size} bank words appear yet — the checklist in “today” is a good place to start.`;
-  } else {
-    summary.textContent = `${report.essay_words} words read. You used ${report.used.length} of your ${report.bank_size} bank words.`;
-  }
-  out.append(summary);
-
-  if (report.used.length) {
-    const section = el("div", "report-section");
-    report.used.forEach((u) => {
-      const row = el("div", "report-word");
-      const head = el("div", "report-word-head");
-      head.append(el("span", "headword", u.word));
-      head.append(el("span", "report-count", `${u.count}×`));
-      if (u.in_today) head.append(el("span", "flag", "on today’s list"));
-      if (u.overused) head.append(el("span", "flag", "overused"));
-      row.append(head);
-      u.sentences.forEach((s) => row.append(el("p", "report-sentence", s)));
-      section.append(row);
-    });
-    out.append(section);
-  }
-
-  if (report.notes.length) {
-    const notes = el("ul", "note-list");
-    report.notes.forEach((n) => notes.append(el("li", null, n)));
-    out.append(notes);
-  }
-
-  if (report.unused_today.length) {
-    out.append(
-      el(
-        "p",
-        "report-summary",
-        `Still unused from today’s list: ${report.unused_today.join(", ")}.`
-      )
-    );
-  }
-
-  const usedToday = report.used.filter((u) => u.in_today);
-  if (report.used.length) {
-    const label = usedToday.length
-      ? "log essay uses & mark today’s words"
-      : "log essay uses";
-    const log = el("button", "button-primary", label);
-    log.addEventListener("click", async () => {
-      log.disabled = true;
-      await mutate(async () => {
-        const result = await app.logEssay(text);
-        const confirmation = result.practised_today
-          ? "Logged every match. Today’s matching words were also marked as practised."
-          : "Logged every match to each word’s essay-use total.";
-        log.replaceWith(el("p", "report-summary", confirmation));
-        await refreshCounts();
-      });
-      // Re-enable only when the mutation failed and the original button is
-      // still present. A successful log replaces it, preventing double-clicks.
-      if (log.isConnected) log.disabled = false;
-    });
-    out.append(log);
-  }
-});
+  const today = loggable.report.used.some((u) => u.in_today);
+  say(
+    `You used ${plural(loggable.report.used.length, "bank word")}. Log ${loggable.report.used.length === 1 ? "it" : "them"}?`,
+    today ? "Today’s words are marked as used too." : "Each use counts towards its word’s total.",
+    "essay"
+  );
+  const [log] = showCommands([
+    {
+      label: "Log uses",
+      run: () => {
+        const { text } = loggable;
+        logging = true;
+        log.disabled = true;
+        mutate(async () => {
+          try {
+            const result = await app.logEssay(text);
+            // Only once: the draft has to change before it can be logged again.
+            loggable = null;
+            if (activeView() === "essay" && !$("essay-report").hidden) sayEssay();
+            essayStatus(
+              result.practised_today
+                ? "Every match is logged, and today’s words are marked as used."
+                : "Every match is logged."
+            );
+            await refreshCounts();
+          } finally {
+            logging = false;
+            if (log.isConnected) log.disabled = false;
+          }
+        });
+      },
+    },
+    back,
+  ]);
+  // Coming back to the report while a save is under way must not offer it twice.
+  log.disabled = logging;
+}
 
 /* ---- AI essay review ---- */
 
 $("essay-ai-review").addEventListener("click", async () => {
   const text = essayText.value;
-  const out = $("ai-review-output");
-  const seq = ++aiSeq;
-
-  out.replaceChildren();
   if (!text.trim()) {
-    out.append(el("p", "empty", "Nothing to review yet — paste your essay above."));
+    essayStatus("There is nothing to read yet. Paste your essay first.", true);
+    essayText.focus();
     return;
   }
   if (!aiReady()) {
-    out.append(
-      el("p", "empty", "Add your OpenAI or OpenRouter key in settings → ai assist first.")
-    );
+    essayStatus("Add your OpenAI or OpenRouter key in Settings → AI assist first.", true);
     return;
   }
 
-  const button = $("essay-ai-review");
-  button.disabled = true;
-  button.textContent = "reading your draft…";
-  const card = el("div", "ai-review-card");
-  card.append(el("p", "add-status", "thinking — this takes a moment…"));
-  out.append(card);
+  const seq = ++aiSeq;
+  const ask = $("essay-ai-review");
+  ask.disabled = true;
+  essayStatus("AI is reading your draft…");
 
   try {
     // The bank's headwords ride along so the tutor can point at openings for
@@ -788,66 +1135,44 @@ $("essay-ai-review").addEventListener("click", async () => {
       bankWords: app.listWords().map((w) => w.word),
     });
     if (seq !== aiSeq) return; // the draft moved, or a newer review superseded this
-    out.replaceChildren();
+    essayStatus("");
     renderAiReview(review);
   } catch (err) {
     console.error(err);
-    // Same test, plus the card itself: an error has nowhere to go once the
-    // panel it was written into has been cleared out from under it.
-    if (seq !== aiSeq || !card.isConnected) return;
-    card.replaceChildren(
-      el("p", "gate-error", String(err.message ?? err))
-    );
+    if (seq !== aiSeq) return;
+    essayStatus(String(err.message ?? err), true);
   } finally {
-    button.disabled = false;
-    button.textContent = "ai feedback";
+    ask.disabled = false;
+    // A draft that moved on takes its unfinished review's status with it.
+    if (seq !== aiSeq) essayStatus("");
   }
 });
 
 function renderAiReview(review) {
   const out = $("ai-review-output");
-  const card = el("div", "ai-review-card");
+  out.replaceChildren();
+  const part = (title, ...nodes) => {
+    const block = el("section", "review-part");
+    block.append(el("h3", "px-section", title), ...nodes);
+    out.append(block);
+  };
 
-  card.append(el("h2", "ai-review-title", "how it reads"));
-  if (review.summary) {
-    card.append(el("p", "report-summary ai-summary", review.summary));
-  }
-
+  if (review.summary) part("How it reads", el("p", "prose readable", review.summary));
   if (review.strengths.length) {
-    const strengths = el("div", "report-section");
-    strengths.append(el("p", "syn-label", "already working"));
-    const list = el("ul", "note-list");
+    const list = el("ul", "notes readable");
     review.strengths.forEach((s) => list.append(el("li", null, s)));
-    strengths.append(list);
-    card.append(strengths);
+    part("Already working", list);
   }
-
   if (review.improvements.length) {
-    const improvements = el("div", "report-section");
-    improvements.append(el("p", "syn-label", "what would lift it most"));
-    review.improvements.forEach((imp) => {
-      const row = el("div", "report-word");
-      const head = el("div", "report-word-head");
-      head.append(el("span", "headword ai-imp-title", imp.title || "improvement"));
-      row.append(head);
-      if (imp.detail) row.append(el("p", "report-sentence", imp.detail));
-      improvements.append(row);
-    });
-    card.append(improvements);
+    part("What would lift it most", ...review.improvements.map((imp) => {
+      const row = el("div", "improvement readable");
+      row.append(el("h4", null, sentence(imp.title || "improvement")));
+      if (imp.detail) row.append(el("p", null, imp.detail));
+      return row;
+    }));
   }
-
-  if (review.focus.length) {
-    const focus = el("div", "report-section");
-    focus.append(el("p", "syn-label", "practise next"));
-    focus.append(el("p", "report-summary", review.focus.join(" · ")));
-    card.append(focus);
-  }
-
-  const note = el("p", "ai-review-note");
-  note.textContent =
-    "AI feedback is advice, not marking. Your teacher decides what counts.";
-  card.append(note);
-  out.append(card);
+  if (review.focus.length) part("Practise next", el("p", "prose readable", review.focus.join(" · ")));
+  openReport("ai-review-output");
 }
 
 /* ---- quick lookup ----
@@ -872,14 +1197,17 @@ lookupInput.addEventListener("input", () => {
 function openLookup() {
   // Same guard as the rail: on the web the gate may still be up.
   if (!app) return;
+  closeMenu(true); // an open list would take the focus with it when it goes
   if (lookupBox.hidden) lookupReturnFocus = document.activeElement;
   lookupBox.hidden = false;
+  appFrame.inert = true; // the arrow keys and Tab stay in the pop-up
   lookupInput.focus();
   lookupInput.select();
 }
 
 function closeLookup() {
   lookupBox.hidden = true;
+  appFrame.inert = false;
   // Hiding a focused overlay otherwise leaves its input owning “/” and the
   // view shortcuts. Restore the editor/button that opened it when possible.
   if (lookupBox.contains(document.activeElement)) document.activeElement.blur();
@@ -926,7 +1254,7 @@ $("lookup-form").addEventListener("submit", async (e) => {
   lookupResult.replaceChildren();
   lookupStatus.hidden = false;
   lookupStatus.classList.remove("error");
-  lookupStatus.textContent = `finding “${word}”…`;
+  lookupStatus.textContent = `Finding “${word}”…`;
   try {
     const dict = await fetchDefinition(word);
     if (seq !== lookupSeq) return;
@@ -934,43 +1262,39 @@ $("lookup-form").addEventListener("submit", async (e) => {
     renderLookupResult(word, dict);
   } catch (err) {
     if (seq !== lookupSeq) return;
-    lookupStatus.textContent = String(err.message ?? err);
+    lookupStatus.textContent = sentence(err.message ?? err);
     lookupStatus.classList.add("error");
   }
 });
+
 function renderLookupResult(word, dict) {
   lookupResult.replaceChildren();
+  lookupResult.scrollTop = 0;
 
-  const head = el("p", "lookup-word");
-  head.append(el("span", "headword", word));
+  const head = el("div", "lookup-word");
+  head.append(el("h2", "headword", word));
   if (dict.phonetic) head.append(el("span", "phonetic", dict.phonetic));
-  lookupResult.append(head);
+  const types = typesOf(dict.senses);
+  if (types.length === 1) head.append(typeNode(types[0]));
+  lookupResult.append(head, sensesNode(dict.senses));
 
-  dict.senses.forEach((s, i) => lookupResult.append(senseNode(s, i)));
+  const foot = el("div", "entry-foot");
+  const links = el("div", "entry-links");
+  links.append(el("span", "muted", dict.source), sourceLink("View definition", dict.source_url));
+  if (dict.clarification_url) links.append(sourceLink("View clarification", dict.clarification_url));
+  const actions = el("div", "entry-actions");
+  foot.append(links, actions);
 
-  const meta = el("div", "entry-meta");
-  meta.append(el("span", null, dict.source));
-  const src = el("button", "link-quiet", "view definition");
-  src.addEventListener("click", () => platform.openUrl(dict.source_url));
-  meta.append(src);
-  if (dict.clarification_url) {
-    const clarification = el("button", "link-quiet", "view clarification");
-    clarification.addEventListener("click", () =>
-      platform.openUrl(dict.clarification_url)
-    );
-    meta.append(clarification);
-  }
-
+  const banked = () => el("span", "px-tag", "In your bank");
   if (app.listWords().some((w) => w.word === word)) {
-    meta.append(el("span", null, "in your bank"));
+    actions.append(banked());
   } else {
-    const add = el("button", "link-quiet", "add to bank");
-    add.addEventListener("click", async () => {
+    const add = button("Add to bank", async () => {
       const seq = lookupSeq;
       add.disabled = true;
       lookupStatus.hidden = false;
       lookupStatus.classList.remove("error");
-      lookupStatus.textContent = `adding “${word}”…`;
+      lookupStatus.textContent = `Adding “${word}”…`;
       try {
         // A misspelling is banked under the word it was a misspelling of, and
         // a signpost definition may have been written out on the way in — so
@@ -978,7 +1302,7 @@ function renderLookupResult(word, dict) {
         // on screen.
         const result = await app.addWord(word, {
           onProgress: (text) => {
-            if (seq === lookupSeq) lookupStatus.textContent = text;
+            if (seq === lookupSeq) lookupStatus.textContent = sentence(text);
           },
         });
         const stored = result.word;
@@ -987,24 +1311,25 @@ function renderLookupResult(word, dict) {
         if (seq !== lookupSeq) return;
         lookupStatus.textContent = [
           stored === word
-            ? `“${word}” is in your bank now`
-            : `“${word}” is a misspelling of “${stored}”, which is in your bank now`,
+            ? `“${word}” is in your bank now.`
+            : `“${word}” is a misspelling of “${stored}”, which is in your bank now.`,
           ...(result.written ?? []).map(
-            (rewrite) => `ai wrote out its definition from “${rewrite.root}”`
+            (rewrite) => `AI wrote out its definition from “${rewrite.root}”.`
           ),
-        ].join(" · ");
-        add.replaceWith(el("span", null, "in your bank"));
+        ].join(" ");
+        add.replaceWith(banked());
+        lookupInput.focus();
       } catch (err) {
         if (seq !== lookupSeq) return;
-        lookupStatus.textContent = String(err.message ?? err);
+        lookupStatus.textContent = sentence(err.message ?? err);
         lookupStatus.classList.add("error");
         add.disabled = false;
       }
-    });
-    meta.append(add);
+    }, "primary small");
+    actions.append(add);
   }
-  lookupResult.append(meta);
-  attachWordTools(word, meta);
+  lookupResult.append(foot);
+  attachWordTools(word, foot, actions);
 }
 
 installWordUpgrades({
@@ -1023,33 +1348,88 @@ function renderSync() {
   // Desktop can be configured-but-locked: settings exist, password not yet given.
   const locked = Boolean(desktopUnlockForm);
   $("sync-connected").hidden = !connected;
+  $("sync-tabs").hidden = !connected;
+  $("sync-now").hidden = !connected;
   $("sync-setup").hidden = connected || locked;
-  $("sync-lede").textContent = connected
-    ? "This device is syncing with GitHub. Your bank is encrypted with your password before it is stored."
-    : locked
-      ? "Sync is set up on this device but locked."
-      : platform.kind === "desktop"
-        ? "Connect this app to a private GitHub repository to share your bank with the web version."
-        : "Connect to a private GitHub repository to sync this browser with your desktop app.";
+  $("sync-connect").hidden = connected || locked;
 
   if (connected && syncConfig) {
-    $("sync-repo").textContent = `${syncConfig.owner}/${syncConfig.repo}`;
-    $("sync-path").textContent = syncConfig.path;
+    showPath($("sync-repo"), `${syncConfig.owner}/${syncConfig.repo}`);
+    showPath($("sync-path"), syncConfig.path);
   }
   renderMirror();
   renderConflicts();
+  if (activeView() === "sync") saySync();
+}
+
+/** What the dialogue box says in Sync while nothing has the cursor. */
+function saySync() {
+  if (!sync?.enabled) {
+    if (desktopUnlockForm) {
+      say("Sync is set up on this device, but locked.", "Enter your password to turn it back on.", "sync");
+    } else {
+      say(
+        platform.kind === "desktop"
+          ? "Connect a private GitHub repository to share your bank with the web version."
+          : "Connect a private GitHub repository to share your bank with the desktop app.",
+        "Your bank is encrypted with your password before it is stored there.",
+        "sync"
+      );
+    }
+    return;
+  }
+  if (!$("conflicts").hidden) {
+    say(
+      "Two copies of these words disagreed, so lexis kept one.",
+      "The other copy is still here, and you can take it instead.",
+      "conflict"
+    );
+    return;
+  }
+  if (!$("sync-backups").hidden) {
+    say(
+      "Keep an encrypted copy outside GitHub too.",
+      platform.mirror?.automatic || platform.mirror?.supported
+        ? "A folder that your machines share carries it without the internet."
+        : "This browser can’t be given a folder, so save and open the file yourself.",
+      "folder"
+    );
+    return;
+  }
+  say(
+    "This device is syncing with GitHub.",
+    "Your bank is encrypted with your password first, so GitHub only holds scrambled text.",
+    "sync"
+  );
 }
 
 let syncConfig = null;
 
-function applySyncStatus({ text, kind, enabled }) {
-  const line = $("sync-line");
-  line.hidden = !enabled;
-  line.textContent = text;
-  line.className = `sync-line sync-${kind}`;
-  const status = $("sync-status");
-  if (status) status.textContent = text;
+/** A path breaks after a slash, not in the middle of a name. */
+function showPath(node, path) {
+  node.replaceChildren(...String(path).split(/(?<=[/\\])/).flatMap((part) => [part, el("wbr")]));
 }
+
+let syncStatus = { text: "—", kind: "idle", enabled: false, at: 0 };
+
+function applySyncStatus({ text, kind, enabled }) {
+  syncStatus = { text, kind, enabled, at: Date.now() };
+  paintSyncStatus();
+}
+
+/** "Synced 5 minutes ago". The controller gives the time of day, which ages badly. */
+function paintSyncStatus() {
+  const { text, kind, enabled, at } = syncStatus;
+  const said = sentence(text.replace(/^synced \d\d:\d\d/, () => `synced ${timeAgo(new Date(at))}`));
+  const line = $("sync-line");
+  // The Sync view has a row for it, and one of the two is enough.
+  line.hidden = !enabled || activeView() === "sync";
+  line.textContent = said;
+  line.className = `sync-${kind}`;
+  $("sync-status").textContent = said;
+}
+
+setInterval(paintSyncStatus, 60_000).unref?.();
 
 $("sync-line").addEventListener("click", () => {
   switchView("sync");
@@ -1085,7 +1465,7 @@ $("sync-disconnect").addEventListener("click", async () => {
     await platform.clearCache();
     location.reload();
   } else {
-    $("sync-line").hidden = true;
+    applySyncStatus({ text: "", kind: "idle", enabled: false });
     renderSync();
   }
 });
@@ -1094,9 +1474,9 @@ $("sync-setup").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("ds-error");
   err.hidden = true;
-  const button = e.target.querySelector("button[type=submit]");
+  const button = $("sync-connect");
   button.disabled = true;
-  button.textContent = "connecting…";
+  button.textContent = "Connecting…";
   try {
     const { key, config, salt } = await createVault({
       password: $("ds-password").value,
@@ -1112,11 +1492,11 @@ $("sync-setup").addEventListener("submit", async (e) => {
     await renderBank();
     renderSync();
   } catch (e2) {
-    err.textContent = String(e2.message ?? e2);
+    err.textContent = sentence(e2.message ?? e2);
     err.hidden = false;
   } finally {
     button.disabled = false;
-    button.textContent = "connect";
+    button.textContent = "Connect";
   }
 });
 
@@ -1203,16 +1583,14 @@ function notWatchedWarning(root) {
  * beside the folder itself.
  */
 function warningNode(text) {
-  const li = el("li", null, `${text} `);
-  const quiet = el("button", "link-quiet", "don’t mention this again");
-  quiet.type = "button";
-  quiet.addEventListener("click", () =>
-    mutate(async () => {
-      await saveSyncConfig({ ...syncConfig, mirrorQuiet: true });
-      renderMirror();
-    })
+  const li = el("li", null, text);
+  li.append(
+    button("Don’t mention this again", () =>
+      mutate(async () => {
+        await saveSyncConfig({ ...syncConfig, mirrorQuiet: true });
+        renderMirror();
+      }), "small")
   );
-  li.append(quiet);
   return li;
 }
 
@@ -1235,14 +1613,6 @@ function renderMirror() {
   const on = configured && !dormant;
   const picks = platform.kind === "web";
 
-  $("mirror-lede").textContent = dormant
-    ? "This browser has the folder but needs your permission again before it can read or write it."
-    : on
-      ? "Every change is written here too, encrypted, for your other machine to pick up — no internet needed."
-      : picks
-        ? "Give this browser the folder Syncthing carries between your machines and it will keep an encrypted copy there as well as on GitHub."
-        : "Point lexis at a folder Syncthing carries between your machines and it will keep an encrypted copy there as well as on GitHub.";
-
   $("mirror-facts").hidden = !on;
   $("mirror-form").hidden = configured;
   $("mirror-actions").hidden = !on;
@@ -1251,14 +1621,21 @@ function renderMirror() {
   // The desktop is told a path; a browser can only be handed a directory.
   $("mirror-path-field").hidden = picks;
   $("mirror-pick-note").hidden = !picks;
-  $("mirror-submit").textContent = picks ? "choose a folder…" : "use this folder";
+  $("mirror-submit").textContent = picks ? "Choose a folder" : "Use this folder";
+  describe($("mirror-choose"), {
+    text: picks
+      ? "Give this browser the folder that your machines share, such as a Syncthing folder."
+      : "Any folder that your other machine also sees, such as a Syncthing folder.",
+    detail: "Each device writes one encrypted file into a lexis subfolder and reads the others.",
+    icon: "folder",
+  });
 
   if (on) {
-    $("mirror-path").textContent = mirrorInfo?.path ?? `${syncConfig.mirrorRoot}/lexis`;
+    showPath($("mirror-path"), mirrorInfo?.path ?? `${syncConfig.mirrorRoot}/lexis`);
     $("mirror-file").textContent = peerFileName(syncConfig.deviceId);
     const peers = mirror?.peerCount;
     $("mirror-peers").textContent =
-      peers == null ? "—" : peers === 0 ? "none seen yet" : String(peers);
+      peers == null ? "—" : peers === 0 ? "None seen yet" : String(peers);
   }
 
   const notes = $("mirror-notes");
@@ -1274,9 +1651,9 @@ $("mirror-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("mirror-error");
   err.hidden = true;
-  const button = e.target.querySelector("button[type=submit]");
+  const button = $("mirror-submit");
   button.disabled = true;
-  button.textContent = "checking…";
+  button.textContent = "Checking…";
   try {
     const typed = $("mirror-root").value.trim();
     if (platform.kind !== "web" && !typed) {
@@ -1301,11 +1678,11 @@ $("mirror-form").addEventListener("submit", async (e) => {
     await renderBank();
     renderSync();
   } catch (e2) {
-    err.textContent = String(e2.message ?? e2);
+    err.textContent = sentence(e2.message ?? e2);
     err.hidden = false;
   } finally {
     button.disabled = false;
-    button.textContent = platform.kind === "web" ? "choose a folder…" : "use this folder";
+    button.textContent = platform.kind === "web" ? "Choose a folder" : "Use this folder";
   }
 });
 
@@ -1388,9 +1765,13 @@ function renderManualBackup() {
   const block = $("backup-manual");
   block.hidden = !platform.mirror?.manual || !sync?.enabled;
   if (block.hidden) return;
-  $("backup-lede").textContent = platform.mirror.automatic
-    ? "The same encrypted file, saved or opened by hand — for moving a bank to a machine that shares no folder, or for reading a backup the folder considers too old."
-    : "This browser cannot be given a folder, so the backup travels by hand: save the encrypted file into the folder yourself, and open the other machine's file from it.";
+  describe($("backup-export-row"), {
+    text: "Save the same encrypted file that a backup folder holds.",
+    detail: platform.mirror.automatic
+      ? "Use it for a machine that shares no folder, or to read a backup that the folder finds too old."
+      : "This browser can’t be given a folder. Save the file there yourself, and open the other machine’s file from it.",
+    icon: "export",
+  });
 }
 
 function backupStatus(text, isError = false) {
@@ -1432,6 +1813,7 @@ $("backup-export").addEventListener("click", () =>
   })
 );
 
+$("backup-open").addEventListener("click", () => $("backup-import").click());
 $("backup-import").addEventListener("change", (e) =>
   mutate(async () => {
     const chosen = [...(e.target.files ?? [])];
@@ -1512,58 +1894,59 @@ async function dropConflict(id) {
 const conflictCards = new Map();
 
 function conflictNode(entry) {
-  const li = el("li", "conflict");
+  const li = el("li", "conflict px-row");
+  li.dataset.key = entry.id;
   conflictCards.set(entry.id, li);
-  li.append(el("p", "conflict-word", entry.word));
 
   const when = new Date(entry.at ?? 0);
-  const stamp = Number.isFinite(when.getTime())
-    ? `${when.toLocaleDateString()} ${String(when.getHours()).padStart(2, "0")}:${String(
-        when.getMinutes()
-      ).padStart(2, "0")}`
-    : "";
-  li.append(
-    el(
-      "p",
-      "conflict-why",
-      entry.kind === "delete"
-        ? `Deleted on ${entry.keptSide}, but ${entry.lostSide} had edited it since. ${stamp}`
-        : entry.kind === "definition"
-          ? `Kept the definition from ${entry.keptSide}; ${entry.lostSide} had a different one. ${stamp}`
-          : `Kept the copy from ${entry.keptSide}; the one from ${entry.lostSide} had ${entry.reasons.join(
-              ", "
-            )}. ${stamp}`
-    )
-  );
+  const stamp = Number.isFinite(when.getTime()) ? timeAgo(when) : "";
+  const why =
+    entry.kind === "delete"
+      ? `Deleted on ${entry.keptSide}, but ${entry.lostSide} had edited it since.`
+      : entry.kind === "definition"
+        ? `Kept the definition from ${entry.keptSide}. ${sentence(entry.lostSide)} had a different one.`
+        : `Kept the copy from ${entry.keptSide}. The one from ${entry.lostSide} had ${new Intl.ListFormat("en-AU").format(entry.reasons)}.`;
+
+  const info = el("div", "info");
+  const name = el("button", "px-name stacked");
+  name.type = "button";
+  name.append(el("span", null, entry.word), el("span", "detail", why));
+  info.append(name);
 
   const actions = el("div", "conflict-actions");
-  const take = el(
-    "button",
-    "link-quiet",
-    entry.kind === "delete"
-      ? "put the word back"
-      : entry.kind === "definition"
-        ? "use the other definition"
-        : "use the other copy"
+  const take = button(
+    entry.kind === "delete" ? "Put it back" : entry.kind === "definition" ? "Use other definition" : "Use other copy",
+    () =>
+      mutate(async () => {
+        take.disabled = true;
+        // Reinstated as an edit made now, so it wins on GitHub and in the folder
+        // by the ordinary rules rather than by a local special case. A definition
+        // conflict restores only the dictionary half — the schedule it was merged
+        // with may have been kept from the other device, and is not in dispute.
+        if (entry.kind === "definition") await app.restoreDefinition(entry.lost);
+        else await app.restoreWord(entry.lost);
+        await dropConflict(entry.id);
+        await renderBank();
+      }),
+    "small"
   );
-  take.addEventListener("click", () =>
-    mutate(async () => {
-      take.disabled = true;
-      // Reinstated as an edit made now, so it wins on GitHub and in the folder
-      // by the ordinary rules rather than by a local special case. A definition
-      // conflict restores only the dictionary half — the schedule it was merged
-      // with may have been kept from the other device, and is not in dispute.
-      if (entry.kind === "definition") await app.restoreDefinition(entry.lost);
-      else await app.restoreWord(entry.lost);
-      await dropConflict(entry.id);
-      await renderBank();
-    })
-  );
-  const drop = el("button", "link-quiet", "dismiss");
-  drop.addEventListener("click", () => mutate(() => dropConflict(entry.id)));
+  const drop = describe(button("Dismiss", () => mutate(() => dropConflict(entry.id)), "small"), {
+    text: "Dismiss keeps the choice that was made.",
+    detail: stamp ? `The conflict was found ${stamp}.` : "",
+    icon: "conflict",
+  });
   actions.append(take, drop);
-  li.append(actions);
+  li.append(info, actions);
   return li;
+}
+
+/** "12 minutes ago". The exact time is no help in choosing a copy. */
+function timeAgo(date) {
+  const minutes = Math.max(0, Math.round((Date.now() - date.getTime()) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${plural(minutes, "minute")} ago`;
+  if (minutes < 60 * 24) return `${plural(Math.round(minutes / 60), "hour")} ago`;
+  return `${plural(Math.round(minutes / 1440), "day")} ago`;
 }
 
 function openConflicts() {
@@ -1577,12 +1960,18 @@ function renderConflicts() {
   if (resolvingConflicts) return;
   const open = openConflicts();
   conflictCards.clear();
-  // A summary of what the model just did outlives the list it emptied.
-  $("conflicts").hidden = open.length === 0 && $("conflicts-status").hidden;
-  $("conflict-list").replaceChildren(...open.map(conflictNode));
+  const list = $("conflict-list");
+  redraw(list, () => list.replaceChildren(...open.map(conflictNode)));
+  const tab = $("conflicts-tab");
+  tab.hidden = open.length === 0;
+  tab.textContent = `Conflicts (${open.length})`;
+  // The last one is dealt with, so there is nothing left to stand on.
+  if (tab.hidden && !$("conflicts").hidden) {
+    showPanel("sync-github");
+    if (activeView() === "sync") saySync();
+  }
   // The button exists only where it can work: a key, and something to resolve.
   $("conflicts-ai").hidden = !aiReady() || open.length === 0;
-  $("conflicts-ai-note").hidden = $("conflicts-ai").hidden;
 }
 
 /* ---- resolving the list with a model ----
@@ -1605,7 +1994,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function showConflictStatus(text, isError = false) {
   const status = $("conflicts-status");
-  status.textContent = text;
+  status.textContent = sentence(text);
   status.classList.toggle("error", isError);
   status.hidden = false;
 }
@@ -1628,14 +2017,12 @@ function hideConflictStatus() {
 function paintVerdict(card, step) {
   if (!card) return;
   card.classList.add("resolving");
-  const line = el(
-    "p",
-    step.choice === "other" ? "conflict-verdict restored" : "conflict-verdict",
-    step.reason || (step.choice === "other" ? "restoring the other copy" : "keeping this copy")
+  const line = el("span", "conflict-verdict");
+  line.append(
+    el("span", `px-tag${step.choice === "other" ? " on" : ""}`, step.choice === "other" ? "Other copy" : "Kept"),
+    el("span", null, sentence(step.reason || (step.choice === "other" ? "restoring the other copy" : "keeping this copy")))
   );
-  const actions = card.querySelector(".conflict-actions");
-  if (actions) actions.before(line);
-  else card.append(line);
+  card.querySelector(".info").append(line);
 }
 
 async function resolveConflictsWithAi() {
@@ -1648,12 +2035,12 @@ async function resolveConflictsWithAi() {
   const list = $("conflict-list");
   resolvingConflicts = true;
   button.disabled = true;
-  button.textContent = "reading both copies…";
+  button.textContent = "Reading…";
   // The whole panel belongs to the pass while it runs: a card's own buttons
   // would otherwise restore or dismiss a conflict the pass is midway through.
   clear.disabled = true;
   list.classList.add("busy", "deciding");
-  showConflictStatus("asking ai to read every pair…");
+  showConflictStatus("AI is reading every pair…");
 
   try {
     let verdicts;
@@ -1732,13 +2119,13 @@ async function resolveConflictsWithAi() {
       // rather than left to be discovered in the list.
       const leftOpen = openConflicts().length;
       showConflictStatus(
-        [
-          restored ? `restored ${restored}` : "",
-          kept ? `kept the merge’s copy for ${kept}` : "",
-          leftOpen ? `${leftOpen} left for you` : "",
+        `${[
+          restored ? `took the other copy of ${plural(restored, "word")}` : "",
+          kept ? `kept ${plural(kept, "word")} as merged` : "",
+          leftOpen ? `left ${leftOpen} for you` : "",
         ]
           .filter(Boolean)
-          .join(" · ") || "nothing to resolve"
+          .join(", ") || "there was nothing to resolve"}.`
       );
     }
     await pause(VERDICT_STEP_MS);
@@ -1748,7 +2135,7 @@ async function resolveConflictsWithAi() {
     // first pass was still working through.
     resolvingConflicts = false;
     button.disabled = false;
-    button.textContent = "resolve with ai";
+    button.textContent = "Resolve with AI";
     clear.disabled = false;
     list.classList.remove("busy");
     // Whatever a sync poll wanted to draw while the pass owned the list.
@@ -1778,37 +2165,77 @@ $("conflicts-clear").addEventListener("click", async () => {
 const settingsForm = $("settings-form");
 const settingsDailyTarget = $("settings-daily-target");
 const settingsStatus = $("settings-status");
+const settingsTheme = $("settings-theme");
+
+function saySettings() {
+  if (!$("settings-ai").hidden) {
+    say(
+      aiReady() ? "AI assist is on." : "Add an OpenAI or OpenRouter key to turn on AI assist.",
+      aiReady()
+        ? "Nothing is sent until a feature needs it."
+        : "Everything else in lexis works without it.",
+      "ai"
+    );
+    return;
+  }
+  say("Point at a setting to see what it does.", "", "settings");
+}
+
+/** An edited batch size gets the pencil, and only then is there anything to save. */
+function markDailyTarget() {
+  const dirty = settingsDailyTarget.value !== String(app.getSettings().daily_target);
+  $("daily-target-row").classList.toggle("dirty", dirty);
+  $("settings-save").disabled = !dirty;
+}
 
 function renderSettings() {
   const settings = app.getSettings();
   settingsDailyTarget.min = String(settings.min_daily_target);
   settingsDailyTarget.max = String(settings.max_daily_target);
   settingsDailyTarget.value = String(settings.daily_target);
+  markDailyTarget();
+  if (globalThis.lexisTheme) settingsTheme.value = globalThis.lexisTheme.get();
+  if (activeView() === "settings") saySettings();
 }
+
+settingsTheme.addEventListener("change", () => globalThis.lexisTheme?.set(settingsTheme.value));
+describe($("theme-row"), () => ({
+  text: {
+    auto: "Dark or light, whichever your system uses.",
+    dark: "Always dark.",
+    light: "Always light.",
+  }[settingsTheme.value],
+  detail: "This device remembers your choice.",
+  icon: "theme",
+}));
 
 settingsDailyTarget.addEventListener("input", () => {
   settingsStatus.hidden = true;
   settingsStatus.classList.remove("error");
+  settingsDailyTarget.removeAttribute("aria-invalid");
+  markDailyTarget();
 });
 
 settingsForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const button = e.target.querySelector("button[type=submit]");
-  button.disabled = true;
+  // The button is about to switch off, and the focus would go with it.
+  if (document.activeElement === $("settings-save")) $("daily-target-row").querySelector(".px-name").focus();
+  $("settings-save").disabled = true;
   settingsStatus.hidden = true;
   settingsStatus.classList.remove("error");
   try {
     const settings = await app.setDailyTarget(settingsDailyTarget.value);
     settingsDailyTarget.value = String(settings.daily_target);
-    settingsStatus.textContent = `Daily batches now contain ${settings.daily_target} word${settings.daily_target === 1 ? "" : "s"}.`;
+    settingsStatus.textContent = `Saved. Today now gives you ${plural(settings.daily_target, "word")} at a time.`;
     settingsStatus.hidden = false;
     await refreshCounts();
   } catch (err) {
-    settingsStatus.textContent = String(err.message ?? err);
+    settingsStatus.textContent = sentence(err.message ?? err);
     settingsStatus.classList.add("error");
     settingsStatus.hidden = false;
+    settingsDailyTarget.setAttribute("aria-invalid", "true");
   } finally {
-    button.disabled = false;
+    markDailyTarget();
   }
 });
 
@@ -1835,7 +2262,7 @@ function keyLabel(info) {
  * dollar balance as whatever the student happens to think in.
  */
 function keySpend(info) {
-  if (info.usage == null) return "Billing and costs: platform.openai.com/usage";
+  if (info.usage == null) return "See platform.openai.com/usage";
   const spent = `US$${info.usage.toFixed(2)} spent`;
   if (info.remaining == null) return `${spent} · no limit set`;
   return `${spent} of US$${info.limit.toFixed(2)} · US$${info.remaining.toFixed(2)} left`;
@@ -1853,7 +2280,7 @@ function describeKeyInfo(info) {
  */
 function describeSessionUsage() {
   const usage = aiSessionUsage();
-  if (!usage.requests) return "nothing yet";
+  if (!usage.requests) return "Nothing yet";
   const requests = `${usage.requests} request${usage.requests === 1 ? "" : "s"}`;
   const tokens = usage.totalTokens
     ? ` · ${usage.totalTokens.toLocaleString()} tokens`
@@ -1864,7 +2291,7 @@ function describeSessionUsage() {
 
 function showAiStatus(text, isError = false) {
   const status = $("ai-status");
-  status.textContent = text;
+  status.textContent = sentence(text);
   status.classList.toggle("error", isError);
   status.hidden = false;
 }
@@ -1882,24 +2309,26 @@ function renderAiSettings() {
   // with the key like every other one.
   if (conflictLog.length) renderConflicts();
   $("ai-remove").hidden = !has;
-  $("ai-key-note").hidden = has;
   // The key field stays empty once saved; showing even a fragment invites copying.
   $("ai-key").value = "";
-  $("ai-key").placeholder = has ? "saved — type to replace" : "sk-proj-… or sk-or-v1-…";
+  $("ai-key").placeholder = has ? "Saved. Type to replace" : "sk-proj-… or sk-or-v1-…";
   $("ai-model").value = aiSettings?.model ?? "";
   renderAiProviderHints();
   // Absent reads as on: settings sealed before the option existed are covered
   // by it rather than silently exempt from it.
-  $("ai-strict-privacy").checked = aiSettings?.strictPrivacy !== false;
+  setSwitch($("ai-strict-privacy"), aiSettings?.strictPrivacy !== false);
   $("ai-facts").hidden = !has;
-  $("ai-facts-actions").hidden = !has;
+  $("ai-key-label").hidden = true;
   if (has) renderAiFacts();
 }
 
 /** The facts table, from the last answer OpenRouter gave — never a fresh one. */
 function renderAiFacts() {
-  $("ai-key-label").textContent = aiKeyInfo ? keyLabel(aiKeyInfo) : "saved";
-  $("ai-key-spent").textContent = aiKeyInfo ? keySpend(aiKeyInfo) : "not checked yet";
+  const label = $("ai-key-label");
+  label.textContent = aiKeyInfo ? keyLabel(aiKeyInfo) : "";
+  // Only a name that somebody gave the key says more than its provider does.
+  label.hidden = !aiKeyInfo?.label || label.textContent === `${aiProviderName(aiSettings)} key`;
+  $("ai-key-spent").textContent = aiKeyInfo ? keySpend(aiKeyInfo) : "Not checked yet";
   $("ai-session-usage").textContent = describeSessionUsage();
 }
 
@@ -1912,7 +2341,7 @@ async function refreshAiFacts(force = false) {
   if (!aiReady()) return;
   if (aiKeyInfo && !force) return renderAiFacts();
   const key = aiSettings.key;
-  $("ai-key-spent").textContent = "checking…";
+  $("ai-key-spent").textContent = "Checking…";
   try {
     const info = await fetchKeyInfo(key);
     if (aiSettings?.key !== key) return;
@@ -1921,7 +2350,7 @@ async function refreshAiFacts(force = false) {
     if (aiSettings?.key !== key) return;
     aiKeyInfo = null;
     renderAiFacts();
-    $("ai-key-spent").textContent = String(err.message ?? err);
+    $("ai-key-spent").textContent = sentence(err.message ?? err);
     return;
   }
   renderAiFacts();
@@ -1933,6 +2362,7 @@ async function refreshAiFacts(force = false) {
  */
 function openAiPanel() {
   renderAiSettings();
+  if (activeView() === "settings") saySettings();
   if (!aiReady()) return;
   refreshAiFacts();
   refreshModelSuggestions();
@@ -1969,16 +2399,28 @@ function loadAiModels(key) {
 function renderAiProviderHints() {
   const key = $("ai-key").value.trim() || aiSettings?.key || "";
   const openai = aiProvider(key) === "openai";
-  $("ai-provider-note").textContent = key
-    ? `Detected: ${aiProviderName(key)}. Requests go directly to ${openai ? "api.openai.com" : "openrouter.ai"}.`
-    : "OpenAI and OpenRouter keys are detected automatically.";
+  $("ai-provider-note").textContent = key ? aiProviderName(key) : "Found from your key";
+  describe($("ai-provider-row"), {
+    text: key
+      ? `Requests go directly to ${openai ? "api.openai.com" : "openrouter.ai"}.`
+      : "OpenAI and OpenRouter keys are told apart by themselves.",
+    detail: "A key is never tried with the other provider.",
+    icon: "ai",
+  });
   $("ai-model").placeholder = defaultAiModel(key);
-  $("ai-model-note").textContent = openai
-    ? "Use an OpenAI Chat Completions model ID. Leave blank for gpt-5.4-mini."
-    : "Any chat model OpenRouter offers. Leave blank for openrouter/auto.";
+  describe($("ai-model-row"), {
+    text: openai
+      ? "Any OpenAI model that supports Chat Completions."
+      : "Any chat model that OpenRouter offers. You can paste its page address too.",
+    detail: openai
+      ? "Leave it empty for gpt-5.4-mini."
+      : "Leave it empty for openrouter/auto, which picks a good one for each request.",
+    icon: "ai",
+  });
   $("ai-router-privacy").hidden = openai;
   $("ai-openai-privacy").hidden = !openai;
-  $("ai-refresh").textContent = openai ? "check key" : "refresh balance";
+  $("ai-refresh").textContent = openai ? "Check" : "Refresh";
+  refreshHelp();
 }
 
 $("ai-key").addEventListener("input", () => {
@@ -1986,23 +2428,21 @@ $("ai-key").addEventListener("input", () => {
   // A replacement credential must not inherit the old provider's model.
   if (aiProvider(key) !== aiProvider(aiSettings) &&
       $("ai-model").value === (aiSettings?.model ?? "")) $("ai-model").value = "";
-  $("ai-model-list").replaceChildren();
+  modelSuggestions = [];
   renderAiProviderHints();
 });
 
-/** Fills the model datalist quietly; never an error worth showing. */
+/** The models under the Model field. A <datalist> would be drawn by the system. */
+let modelSuggestions = [];
+suggest($("ai-model"), () => modelSuggestions);
+
+/** Fills the suggestions quietly; never an error worth showing. */
 async function refreshModelSuggestions() {
   try {
     const key = aiSettings.key;
     const models = await loadAiModels(key);
     if (aiSettings?.key !== key || $("ai-key").value.trim()) return;
-    const options = models.slice(0, 400).map((m) => {
-      const opt = document.createElement("option");
-      opt.value = m.id;
-      opt.label = m.name;
-      return opt;
-    });
-    $("ai-model-list").replaceChildren(...options);
+    modelSuggestions = models.slice(0, 400).map((m) => ({ value: m.id, label: m.name }));
   } catch {
     /* suggestions are decorative */
   }
@@ -2062,7 +2502,7 @@ $("ai-settings-form").addEventListener("submit", async (e) => {
     const next = await saveAiSettings(platform, {
       key,
       model,
-      strictPrivacy: $("ai-strict-privacy").checked,
+      strictPrivacy: isOn($("ai-strict-privacy")),
     });
     const keyChanged = aiSettings?.key !== next.key;
     aiSettings = next;
@@ -2151,13 +2591,16 @@ $("ai-remove").addEventListener("click", async () => {
   await renderBank();
 });
 
-["ai-key", "ai-model", "ai-strict-privacy"].forEach((id) =>
-  $(id).addEventListener("input", () => {
-    const status = $("ai-status");
-    status.hidden = true;
-    status.classList.remove("error");
-  })
-);
+function clearAiStatus() {
+  const status = $("ai-status");
+  status.hidden = true;
+  status.classList.remove("error");
+}
+["ai-key", "ai-model"].forEach((id) => $(id).addEventListener("input", clearAiStatus));
+$("ai-strict-privacy").addEventListener("click", (event) => {
+  setSwitch(event.currentTarget, !isOn(event.currentTarget));
+  clearAiStatus();
+});
 
 /**
  * Loads AI settings at unlock/boot. Never blocks or breaks startup: the app
@@ -2243,8 +2686,8 @@ const drawerKey = (word, tool) => `${word}\u0000${tool}`;
  */
 async function runWordTool(mount, work, render, stillWanted = () => true) {
   mount.replaceChildren();
-  const statusLine = el("p", "add-status");
-  statusLine.textContent = "thinking…";
+  const statusLine = el("p", "tool-status");
+  statusLine.textContent = "Thinking…";
   mount.append(statusLine);
   try {
     const result = await work();
@@ -2254,7 +2697,7 @@ async function runWordTool(mount, work, render, stillWanted = () => true) {
   } catch (err) {
     console.error(err);
     if (!stillWanted()) return;
-    statusLine.textContent = String(err.message ?? err);
+    statusLine.textContent = sentence(err.message ?? err);
     statusLine.classList.add("error");
     mount.replaceChildren(statusLine);
   }
@@ -2269,24 +2712,22 @@ async function runWordTool(mount, work, render, stillWanted = () => true) {
  * A restored drawer re-opens only when its answer is already cached, so a
  * redraw can never quietly spend money re-fetching something.
  */
-function toolDrawer({ word, tool, label, heading, note, cached, load }) {
-  const wrap = el("div", "ai-tool-result");
-  const head = el("p", "report-summary");
-  head.append(el("span", "syn-label", heading), document.createTextNode(note));
-  wrap.append(head);
+function toolDrawer({ word, tool, label, heading, help, cached, load }) {
+  const wrap = el("div", "ai-tool");
+  wrap.append(el("h4", "px-heading", heading));
 
   const body = el("div", "ai-tool-body");
   body.setAttribute("aria-live", "polite");
   wrap.append(body);
 
-  const trigger = el("button", "link-quiet", label);
-  trigger.type = "button";
+  const trigger = describe(button(label, null, "small"), { ...help, icon: "ai" });
   const key = drawerKey(word, tool);
 
   /** The visible state, with no opinion about what the student wanted. */
   const applyOpen = (open) => {
     wrap.hidden = !open;
     trigger.setAttribute("aria-expanded", String(open));
+    trigger.setAttribute("aria-current", String(open));
   };
 
   /** A click: the visible state *and* the remembered intent. */
@@ -2331,16 +2772,19 @@ function similarWordsNode(word) {
   let nuanceSeq = 0;
 
   const renderList = (body, { words }) => {
+    const table = el("table", "px-table");
+    const head = el("tr");
+    ["Word", "What makes it different", ""].forEach((name) => {
+      const cell = el("th", null, name);
+      cell.scope = "col";
+      head.append(cell);
+    });
+    const rows = el("tbody");
     words.forEach((entry) => {
-      const row = el("div", "nuance-row");
-      row.append(el("span", "headword nuance-word", entry.word));
-      row.append(el("span", "nuance-note", entry.note || ""));
+      const row = el("tr");
       // The question a list of near-synonyms always provokes — “so can I
       // swap them?” — answered in place rather than left hanging.
-      const vs = el("button", "link-quiet", "vs");
-      vs.type = "button";
-      vs.setAttribute("aria-label", `compare ${word} with ${entry.word}`);
-      vs.addEventListener("click", () => {
+      const vs = button("Compare", () => {
         const seq = ++nuanceSeq;
         vs.disabled = true;
         runWordTool(
@@ -2353,24 +2797,30 @@ function similarWordsNode(word) {
             return result;
           },
           ({ distinctions, guidance }) => {
+            detail.append(el("h4", "px-heading", `${sentence(word)} or ${entry.word}?`));
             distinctions.forEach((d) => {
               if (!d.nuance) return;
-              const line = el("p", "nuance-distinction");
-              line.append(el("strong", null, d.word));
-              line.append(document.createTextNode(` — ${d.nuance}`));
+              const line = el("p", "readable");
+              line.append(el("b", null, sentence(d.word)), document.createTextNode(`: ${d.nuance}`));
               detail.append(line);
             });
-            if (guidance) detail.append(el("p", "nuance-guidance", guidance));
+            if (guidance) detail.append(el("p", "readable", guidance));
           },
           () => seq === nuanceSeq
         ).finally(() => {
           if (vs.isConnected) vs.disabled = false;
         });
-      });
-      row.append(vs);
-      body.append(row);
+      }, "small");
+      vs.setAttribute("aria-label", `Compare ${word} with ${entry.word}`);
+      const last = el("td", "number");
+      last.append(vs);
+      row.append(el("td", "headword", entry.word), el("td", "readable", entry.note || ""), last);
+      rows.append(row);
     });
-    body.append(againButton("ask again", () => load(body, true)));
+    const thead = el("thead");
+    thead.append(head);
+    table.append(thead, rows);
+    body.append(table, againButton("Ask again", () => load(body, true)));
   };
 
   const load = (body, force = false) => {
@@ -2393,9 +2843,9 @@ function similarWordsNode(word) {
   const drawer = toolDrawer({
     word,
     tool: "similar",
-    label: "similar words (AI)",
-    heading: "similar words",
-    note: ` — ways “${word}” can be said, with what makes each different`,
+    label: "Similar words",
+    heading: "Similar words",
+    help: { text: `Ask AI for other ways to say “${word}”.`, detail: "Each comes with what makes it different. Sends the word alone." },
     cached: () => Boolean(cache.similar),
     load,
   });
@@ -2423,50 +2873,47 @@ function examplesNode(word) {
         return result;
       },
       ({ sentences }) => {
-        const list = el("ul", "note-list");
-        sentences.forEach((s) => list.append(el("li", "ai-example", s)));
-        body.append(list);
-        body.append(againButton("ask for three more", () => load(body, true)));
+        const list = el("ul", "notes readable");
+        sentences.forEach((s) => list.append(el("li", null, s)));
+        body.append(list, againButton("Ask for three more", () => load(body, true)));
       }
     );
 
   return toolDrawer({
     word,
     tool: "examples",
-    label: "example sentences (AI)",
-    heading: "in your writing",
-    note: ` — three sentences that use “${word}”`,
+    label: "Example sentences",
+    heading: "In your writing",
+    help: { text: `Ask AI for three sentences that use “${word}”.`, detail: "Sends the word and the start of the draft in Essay check, if there is one." },
     cached: () => Boolean(cache.examples) && cache.examplesSeed === exampleSeed(),
     load,
   });
 }
 
-/** The small "generate another batch" link at the foot of a result. */
+/** "Another batch", at the foot of a result. */
 function againButton(label, load) {
-  const again = el("button", "link-quiet", label);
-  again.type = "button";
-  again.addEventListener("click", () => {
+  const again = button(label, () => {
     again.disabled = true;
     load();
-  });
+  }, "small");
   return again;
 }
 
 /**
- * Attaches the two AI tools beneath an entry's metadata line.
+ * Attaches the two AI tools to an entry: their buttons before its other actions,
+ * and their answers under it.
  *
  * Called the first time an entry is opened rather than once per row: a bank
  * of several hundred words would otherwise build thousands of nodes nobody
  * has looked at. Drawers left open — and the answers in them — come back
  * from the session cache, so a redraw costs neither a request nor the view.
  */
-function attachWordTools(word, afterNode) {
+function attachWordTools(word, foot, actions) {
   if (!aiReady()) return;
   const similar = similarWordsNode(word);
   const examples = examplesNode(word);
-  const triggers = el("p", "ai-triggers");
-  triggers.append(similar.trigger, document.createTextNode(" "), examples.trigger);
-  afterNode.after(triggers, similar.node, examples.node);
+  actions.prepend(similar.trigger, examples.trigger);
+  foot.after(similar.node, examples.node);
 }
 
 /* ---- updates (desktop only) ---- */
@@ -2482,12 +2929,12 @@ async function offerUpdate() {
   }
   if (!update) return;
 
-  line.textContent = `v${update.version} available — update`;
+  line.textContent = `Update to ${update.version}`;
   line.hidden = false;
   await platform.updates.onProgress((pct) => {
     // At 100% the installer takes over and the app relaunches itself,
     // so the install call below never resolves on success.
-    line.textContent = pct >= 100 ? "installing…" : `updating… ${pct}%`;
+    line.textContent = pct >= 100 ? "Installing…" : `Updating… ${pct}%`;
   });
 
   let installing = false;
@@ -2495,7 +2942,7 @@ async function offerUpdate() {
     if (installing) return;
     installing = true;
     line.disabled = true;
-    line.textContent = "updating…";
+    line.textContent = "Updating…";
     saveEssayDraft();
     // Push local work before the app restarts underneath us.
     if (sync?.enabled) await sync.now().catch(() => {});
@@ -2505,8 +2952,8 @@ async function offerUpdate() {
       installing = false;
       line.disabled = false;
       line.textContent = /read-only|os error 30/i.test(String(err))
-        ? "move lexis to Applications, then update"
-        : "update failed — try again";
+        ? "Move lexis to Applications first"
+        : "Update failed. Try again";
       console.error(err);
     }
   });
@@ -2515,6 +2962,7 @@ async function offerUpdate() {
 /* ---- the gate (web only) ---- */
 
 function showGate(which) {
+  appFrame.inert = true;
   $("gate").hidden = false;
   $("gate-unlock").hidden = which !== "unlock";
   $("gate-setup").hidden = which !== "setup";
@@ -2523,6 +2971,7 @@ function showGate(which) {
 }
 
 function hideGate() {
+  appFrame.inert = false;
   $("gate").hidden = true;
 }
 
@@ -2532,17 +2981,17 @@ $("gate-unlock").addEventListener("submit", async (e) => {
   err.hidden = true;
   const button = e.target.querySelector("button[type=submit]");
   button.disabled = true;
-  button.textContent = "unlocking…";
+  button.textContent = "Unlocking…";
   try {
     const { key, config } = await unlockVault($("unlock-password").value);
     $("unlock-password").value = "";
     await startWeb(key, config);
   } catch (e2) {
-    err.textContent = String(e2.message ?? e2);
+    err.textContent = sentence(e2.message ?? e2);
     err.hidden = false;
   } finally {
     button.disabled = false;
-    button.textContent = "unlock";
+    button.textContent = "Unlock";
   }
 });
 
@@ -2564,7 +3013,7 @@ $("gate-setup").addEventListener("submit", async (e) => {
   err.hidden = true;
   const button = e.target.querySelector("button[type=submit]");
   button.disabled = true;
-  button.textContent = "connecting…";
+  button.textContent = "Connecting…";
   try {
     const { key, config, salt, warning } = await createVault({
       password: $("setup-password").value,
@@ -2578,11 +3027,11 @@ $("gate-setup").addEventListener("submit", async (e) => {
     $("setup-password").value = "";
     await startWeb(key, { ...config, salt });
   } catch (e2) {
-    err.textContent = String(e2.message ?? e2);
+    err.textContent = sentence(e2.message ?? e2);
     err.hidden = false;
   } finally {
     button.disabled = false;
-    button.textContent = "connect";
+    button.textContent = "Connect";
   }
 });
 
@@ -2610,13 +3059,13 @@ async function wireApp() {
       aiReady,
       async suggestSpelling(word, notify) {
         if (!aiReady()) return null;
-        notify?.(`no dictionary has “${word}” — asking ai what you meant…`);
+        notify?.(`No dictionary has “${word}”. Asking AI what you meant…`);
         return await aiSpellFix(aiSettings, word);
       },
       async writeDerivedDefinition(request, notify) {
         if (!aiReady()) return null;
         notify?.(
-          `“${request.word}” is only defined as a form of “${request.root}” — asking ai to write it out…`
+          `“${request.word}” is only defined as a form of “${request.root}”. Asking AI to write it out…`
         );
         return await aiRootMeaning(aiSettings, request);
       },
@@ -2642,7 +3091,7 @@ async function wireApp() {
     },
     onApplied: () => {
       // A sync can change anything; redraw whatever is on screen.
-      const active = document.querySelector(".rail-link.active")?.dataset.view;
+      const active = activeView();
       if (active === "bank") renderBank();
       else if (active === "today") renderToday();
       else if (active === "stats") renderStatsView(app.getBank());
@@ -2701,10 +3150,7 @@ async function startDesktop() {
   if (await hasVault()) {
     // Ask for the password only to unlock sync — the bank itself is already
     // on disk, so the app stays usable if the prompt is never answered.
-    const line = $("sync-line");
-    line.hidden = false;
-    line.textContent = "sync — unlock";
-    line.className = "sync-line sync-idle";
+    applySyncStatus({ text: "Sync is locked", kind: "idle", enabled: true });
     buildDesktopUnlock();
   }
   setTimeout(offerUpdate, 2500); // check quietly after the app settles
@@ -2718,40 +3164,45 @@ async function startDesktop() {
 let desktopUnlockForm = null;
 
 function buildDesktopUnlock() {
-  const form = el("form", "gate-form sync-form");
+  const form = el("form", "page-content");
   form.autocomplete = "off";
-  form.append(
-    el("p", "gate-lede", "Enter your password to turn sync back on for this device.")
-  );
 
-  const pw = el("input");
+  const row = el("div", "px-row");
+  const info = el("div", "info");
+  const name = el("button", "px-name", "Password");
+  name.type = "button";
+  info.append(name);
+  const control = el("div", "control");
+  const pw = el("input", "px-field");
   pw.type = "password";
-  pw.placeholder = "password";
   pw.autocomplete = "current-password";
   pw.setAttribute("aria-label", "Password");
+  control.append(pw);
+  row.append(info, control);
+  describe(row, { text: "The password that you use for sync on your other devices.", icon: "shield" });
 
-  const submit = el("button", "button-primary", "unlock sync");
+  const submit = button("Unlock sync", null, "primary");
   submit.type = "submit";
+  const forget = describe(
+    button("Forget sync settings", async () => {
+      await clearVault();
+      form.remove();
+      desktopUnlockForm = null;
+      applySyncStatus({ text: "", kind: "idle", enabled: false });
+      renderSync();
+    }, "danger"),
+    { text: "Remove the repository, token and password from this device.", detail: "Your bank stays.", icon: "sync" }
+  );
+  const actions = el("div", "after-list");
+  actions.append(forget, submit);
 
-  const errNode = el("p", "gate-error");
-  errNode.hidden = true;
-
-  const forget = el("button", "link-quiet", "forget these sync settings");
-  forget.type = "button";
-  forget.addEventListener("click", async () => {
-    await clearVault();
-    form.remove();
-    desktopUnlockForm = null;
-    $("sync-line").hidden = true;
-    renderSync();
-  });
-
-  form.append(pw, submit, errNode, forget);
+  form.append(row, actions);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    errNode.hidden = true;
+    const err = $("ds-error");
+    err.hidden = true;
     submit.disabled = true;
-    submit.textContent = "unlocking…";
+    submit.textContent = "Unlocking…";
     try {
       const { key, config } = await unlockVault(pw.value);
       pw.value = "";
@@ -2762,16 +3213,16 @@ function buildDesktopUnlock() {
       await renderBank();
       renderSync();
     } catch (e2) {
-      errNode.textContent = String(e2.message ?? e2);
-      errNode.hidden = false;
+      err.textContent = sentence(e2.message ?? e2);
+      err.hidden = false;
     } finally {
       submit.disabled = false;
-      submit.textContent = "unlock sync";
+      submit.textContent = "Unlock sync";
     }
   });
 
   desktopUnlockForm = form;
-  $("view-sync").append(form);
+  $("sync-setup").before(form);
 }
 
 async function boot() {
@@ -2782,7 +3233,7 @@ async function boot() {
     platform = createWebPlatform();
     if (!cryptoAvailable()) {
       document.body.replaceChildren(
-        el("p", "empty", "lexis needs a browser with Web Crypto (and a secure https connection).")
+        el("p", "unsupported", "This browser is missing Web Crypto, or the page isn’t on https. Lexis needs both to encrypt your bank.")
       );
       return;
     }
@@ -2804,15 +3255,16 @@ boot().catch((err) => {
   console.error(err);
   sync?.disable();
   app = null;
-  document.querySelector(".rail").inert = true;
-  mainColumn.inert = true;
+  appFrame.inert = true;
   // A failed load must be visible before any app action can save over the
   // unreadable file. Keep the error on the gate, above the inactive app.
-  const card = el("div", "gate-card");
-  card.append(
-    el("h1", "wordmark gate-mark", "lexis."),
-    el("p", "gate-error", `Couldn’t open lexis: ${String(err.message ?? err)}`)
+  const card = el("div", "gate-card px-box");
+  const form = el("div", "gate-form");
+  form.append(
+    el("h1", null, "Couldn’t open lexis"),
+    el("p", "gate-error", sentence(err.message ?? err))
   );
+  card.append(form);
   $("gate").replaceChildren(card);
   $("gate").hidden = false;
 });

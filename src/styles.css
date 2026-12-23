@@ -1,1863 +1,262 @@
-/* lexis — a minimalist word bank.
-   Palette: paper, ink, and one marking-pen red. Serif carries the words;
-   a quiet sans carries the chrome. */
+/* The layout of the views.
 
-/* ---- the two typefaces, carried rather than hoped for ----
+   Layout only: colors and shared parts are in pixel-ui.css, and the frame around
+   the page is in shell.css. The rules are in docs/design-system.md. */
 
-   The stack used to open with Charter and fall through Cambria and Georgia to
-   the generic `serif`. None of the three ships with Linux, and on a machine
-   with only the DejaVu family installed every headword, definition and typing
-   passage was set in DejaVu Serif — a wide, low-contrast face nothing in this
-   stylesheet was drawn against. The chrome had the same problem one step
-   removed: `system-ui` is whatever the desktop says it is.
+/* A field with its button */
+.field-line { display: flex; gap: 8px; }
+.field-line .px-field { flex: 1; height: 42px; padding-inline: 14px; font-size: 1rem; }
+.field-line .px-button { flex: none; min-width: 84px; }
 
-   So both faces travel with the app. Charis SIL *is* Charter — SIL's extended
-   release of the same Bitstream design — so the intent the stack always
-   described is now what renders, on every platform and in the desktop build
-   as well as the browser. Inter is the quiet sans the chrome was asking for.
+/* Buttons that belong to a row or an entry, not to the page */
+.px-button.small { min-height: 30px; padding: 4px 12px; font-size: 0.85rem; }
 
-   Both are SIL Open Font License 1.1 (licences beside the files). Subset by
-   `unicode-range` the way Google Fonts serves them, so an English bank fetches
-   only the latin files and the accented and IPA ranges are paid for only by
-   the entries that use them. `swap` because a definition you can read in a
-   fallback beats an empty page; the typing view remeasures on
-   `document.fonts.ready`, so the caret follows the swap. */
+.after-list { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 
-@font-face {
-  font-family: "Charis SIL";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/web/charis-sil-400-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
-    U+2212, U+2215, U+FEFF, U+FFFD;
-}
+/* How far along: the words beside the bar say it too. */
+.progress-line { display: flex; align-items: center; gap: 14px; font-size: 0.94rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.progress-line .px-meter { flex: 1; }
 
-@font-face {
-  font-family: "Charis SIL";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/web/charis-sil-400-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
+/* A number over its name, for what can be read but not changed */
+.facts { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 8px 0 26px; }
+.fact dd { font-size: 1.35rem; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--text-bright); }
+.fact dt { font-size: 0.94rem; color: var(--text-muted); }
 
-@font-face {
-  font-family: "Charis SIL";
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/web/charis-sil-400italic-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
-    U+2212, U+2215, U+FEFF, U+FFFD;
-}
+.notes li { position: relative; padding: 3px 0 3px 20px; }
+.notes li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 6px; height: 6px; background: var(--line-hover); }
 
-@font-face {
-  font-family: "Charis SIL";
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/web/charis-sil-400italic-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
+.px-section { margin: 26px 0 8px; }
 
-@font-face {
-  font-family: "Charis SIL";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("fonts/web/charis-sil-700-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
-    U+2212, U+2215, U+FEFF, U+FFFD;
-}
+/* Text right under a row of tabs needs air. */
+.page-tabs + .content-scroll .panel > :is(.field-line, .facts, .px-table, textarea):first-child { margin-top: 10px; }
 
-@font-face {
-  font-family: "Charis SIL";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("fonts/web/charis-sil-700-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
+/* Tables hang out by their padding, so that their text lines up with the title. */
+.page-content > .px-table, .page-content .ai-tool-body > .px-table { width: calc(100% + 20px); margin-inline: -10px; }
+.prose { max-width: 68ch; }
 
-/* Inter's upright faces are one variable file per subset, so the whole weight
-   axis is a single download rather than one per weight this stylesheet happens
-   to use. The italics are not: the files below are static Regulars (no `fvar`,
-   OS/2 weight 400), so they are declared at 400 and nothing else. Declaring
-   them `100 900` would have them claim a bold they do not carry — the browser
-   takes the descriptor at its word, skips synthesis, and sets bold italic sans
-   at regular weight. */
-@font-face {
-  font-family: "Inter";
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("fonts/web/inter-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
-    U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: "Inter";
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("fonts/web/inter-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-
-@font-face {
-  font-family: "Inter";
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/web/inter-italic-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
-    U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: "Inter";
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/web/inter-italic-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-
-:root {
-  --paper: #fcfcfa;
-  --ink: #1c1b1a;
-  --faint: #6e6a64;
-  --hairline: #e4e1db;
-  --wash: #f4f3ef;
-  --pen: #b42318;
-  /* The bundled faces lead; the old stack stays behind them so a build that
-     somehow cannot serve the files still lands on the nearest thing. */
-  --serif: "Charis SIL", Charter, "Bitstream Charter", Cambria, Georgia, serif;
-  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #191817;
-    --ink: #e8e5e0;
-    --faint: #98938b;
-    --hairline: #2e2c29;
-    --wash: #211f1e;
-    --pen: #e5484d;
-  }
-}
-
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-/* The `hidden` attribute is how this app shows and conceals everything, and
-   any rule that sets `display` would otherwise out-specify the browser's
-   default `[hidden] { display: none }`. Keep this ahead of the components
-   that set `display: flex`. */
-[hidden] {
-  display: none !important;
-}
-
-html,
-body {
-  height: 100%;
-}
-
-body {
-  display: flex;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: 15px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
-  cursor: default;
-}
-
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-:focus-visible {
-  outline: 2px solid var(--pen);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-
-/* ---- rail (thumb index) ---- */
-
-.rail {
-  flex: 0 0 172px;
-  display: flex;
-  flex-direction: column;
-  padding: 30px 24px;
-  border-right: 1px solid var(--hairline);
-}
-
-.wordmark {
-  font-family: var(--serif);
-  font-style: italic;
-  font-weight: 400;
-  font-size: 23px;
-  margin-bottom: 40px;
-}
-
-.wordmark .stop {
-  color: var(--pen);
-  font-style: normal;
-}
-
-.rail-links {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.rail-link {
-  text-align: left;
-  padding: 5px 8px 5px 0;
-  color: var(--faint);
-  letter-spacing: 0.02em;
-  border-left: 2px solid transparent;
-  padding-left: 10px;
-  margin-left: -12px;
-  transition: color 120ms ease;
-}
-
-.rail-link:hover {
-  color: var(--ink);
-}
-
-.rail-link.active {
-  color: var(--ink);
-  border-left-color: var(--pen);
-}
-
-.rail-count {
-  color: var(--pen);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  vertical-align: super;
-  margin-left: 4px;
-}
-
-/* The key that opens the panel, not a count of anything.
-   It was raised like the counts beside it, and a solidus set as a superscript
-   beside the word "lookup" reads as a stray mark on the page rather than as a
-   key you can press. On the baseline, spaced, it reads as what it is. */
-.rail-hint {
-  color: var(--faint);
-  font-size: 12px;
-  margin-left: 7px;
-  opacity: 0.75;
-}
-
-.update-line {
-  margin-top: auto;
-  text-align: left;
-  font-size: 12px;
-  color: var(--pen);
-  padding: 6px 0;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.update-line:disabled {
-  color: var(--faint);
-  text-decoration: none;
-  font-variant-numeric: tabular-nums;
-  cursor: default;
-}
-
-.rail-about {
-  margin-top: auto;
-  padding: 6px 0;
-  text-align: left;
-  font-size: 11px;
-  color: var(--faint);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.sync-line:not([hidden]) ~ .rail-about,
-.update-line:not([hidden]) + .rail-about {
-  margin-top: 10px;
-}
-
-/* ---- main column ---- */
-
-main {
-  flex: 1;
-  min-width: 0;
-  overflow-y: auto;
-  padding: 30px 48px 64px;
-}
-
-.view {
-  display: none;
-  max-width: 620px;
-}
-
-.view.active {
-  display: block;
-}
-
-.view-head {
-  margin-bottom: 26px;
-}
-
-.eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--faint);
-  margin-bottom: 8px;
-}
-
-.lede {
-  font-family: var(--serif);
-  font-size: 16px;
-  color: var(--ink);
-  max-width: 46ch;
-}
-
-.empty {
-  font-family: var(--serif);
-  font-size: 16px;
-  color: var(--faint);
-  margin-top: 34px;
-  max-width: 44ch;
-}
+/* Inter has every letter of the phonetic alphabet, and a mix of two faces in one
+   word looks broken. */
+.phonetic { font-family: "Inter", "Pixel UI", sans-serif; font-size: 0.88rem; color: var(--text-muted); }
 
 /* ---- bank ---- */
 
-.bank-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 16px;
-  border-bottom: 1px solid var(--hairline);
-  padding-bottom: 8px;
-  margin-bottom: 22px;
-}
+#bank-sort { width: 218px; height: 37px; font-size: 0.88rem; }
+.view .search-container { width: 180px; }
+.tab-tools { display: flex; align-items: flex-start; gap: 8px; margin-left: auto; }
+.tab-tools .px-button { min-height: 30px; padding: 4px 12px; font-size: 0.85rem; }
 
-.bank-ai-tools, .bank-order-feedback {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-}
-.bank-ai-tools { margin: -8px 0 18px; }
-.bank-ai-tools .hint { flex: 1 1 260px; margin: 0; }
-.bank-order-feedback .add-status { margin-top: 0; }
-.about-dialog.export-dialog { max-width: 520px; }
-.export-dialog .hint, .bank-ai-tools .hint { color: var(--faint); font-size: 12px; }
-.export-dialog h2 { font-family: var(--serif); font-size: 24px; margin-bottom: 14px; }
-.export-dialog p { line-height: 1.6; margin-bottom: 16px; }
-.export-order-label { display: block; margin-bottom: 6px; color: var(--faint); }
-#export-order { width: 100%; padding: 9px; font: inherit; background: var(--paper); color: var(--ink); border: 1px solid var(--hairline); border-radius: 3px; margin-bottom: 14px; }
-.export-actions { display: flex; justify-content: flex-end; align-items: center; gap: 20px; margin-top: 22px; }
+.word-list { margin-top: 14px; }
+#bank-empty { margin-top: 26px; }
+.entry-head { width: 100%; text-align: left; }
+.entry-head:focus-visible { outline: none; }  /* The cursor already shows it. */
+.entry-head .info { gap: 3px 12px; }
+.entry-head .headword { display: inline-grid; align-content: center; }
+.entry-head .headword::after { content: attr(data-word); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+.entry-due { flex: none; font-size: 0.94rem; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.entry-due.due-now { font-weight: 600; color: var(--text-bright); }
+.none { padding: 26px 0; color: var(--text-muted); }
 
-.guide-words {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  letter-spacing: 0.1em;
-  font-variant: small-caps;
-  color: var(--faint);
-}
+.entry.mixed .entry-head[aria-expanded="true"] .px-type { display: none; }
 
-.bank-sort {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-left: auto;
-  color: var(--faint);
-  font-size: 11px;
-  white-space: nowrap;
-}
+.entry-body { display: grid; gap: 18px; padding: 2px 0 26px; }
+.senses { display: grid; gap: 10px; justify-items: start; }
+.senses .px-type:not(:first-child) { margin-top: 6px; }
+.sense { display: grid; grid-template-columns: 24px minmax(0, 1fr); max-width: 74ch; }
+.sense-num { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.sense-example { margin-top: 2px; color: var(--text-muted); }
+.synonyms p { margin-top: 2px; max-width: 74ch; }
+.entry-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 18px; }
+.entry-links { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.94rem; }
+.entry-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 
-.bank-sort select {
-  max-width: 160px;
-  padding: 2px 4px;
-  color: var(--faint);
-  background: var(--paper);
-  border: 1px solid var(--hairline);
-  border-radius: 3px;
-  font: inherit;
-  color-scheme: light dark;
-  cursor: pointer;
-}
+/* What AI answered, under the entry it is about */
+.ai-tool { display: grid; gap: 8px; }
+.ai-tool-body { display: grid; gap: 12px; justify-items: start; }
+.ai-tool .px-table .px-button { white-space: nowrap; }
+.px-table .headword { font-weight: 500; color: var(--text-bright); white-space: nowrap; }
+.ai-nuance-detail { display: grid; gap: 6px; max-width: 74ch; }
+.ai-nuance-detail b { font-weight: 600; color: var(--text-bright); }
+.tool-status { color: var(--text-muted); }
+.tool-status.error { color: var(--danger); }
 
-.add-form {
-  margin-bottom: 6px;
-}
-
-.bank-search-tools {
-  margin-top: 20px;
-  color: var(--faint);
-  font-size: 12px;
-}
-
-.bank-search-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: 4px;
-}
-
-#bank-search {
-  flex: 1 1 160px;
-  min-width: 0;
-  padding: 7px 0;
-  font: inherit;
-  color: var(--ink);
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--hairline);
-  border-radius: 0;
-  user-select: text;
-}
-
-#bank-search::placeholder { color: var(--faint); }
-#bank-search:focus { outline: none; border-bottom-color: var(--ink); }
-
-#add-input {
-  width: 100%;
-  font-family: var(--serif);
-  font-size: 21px;
-  color: var(--ink);
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--hairline);
-  padding: 6px 0 10px;
-  user-select: text;
-}
-
-#add-input::placeholder {
-  color: var(--faint);
-  opacity: 0.7;
-}
-
-#add-input:focus {
-  outline: none;
-  border-bottom-color: var(--ink);
-}
-
-#add-input:disabled {
-  opacity: 0.5;
-}
-
-.add-status {
-  font-size: 13px;
-  color: var(--faint);
-  margin: 8px 0 0;
-}
-
-.add-status.error {
-  color: var(--pen);
-}
-
-.word-list {
-  margin-top: 26px;
-}
-
-.entry {
-  border-bottom: 1px solid var(--hairline);
-  padding: 18px 0;
-}
-
-.entry-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-}
-
-.headword {
-  font-family: var(--serif);
-  font-weight: 700;
-  font-size: 20px;
-}
-
-.phonetic {
-  font-family: var(--serif);
-  font-size: 14px;
-  color: var(--faint);
-}
-
-.entry-pos {
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 14px;
-  color: var(--faint);
-}
-
-.entry-due {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.entry-due.due-now {
-  color: var(--pen);
-}
-
-.entry-body {
-  margin-top: 10px;
-}
-
-.sense {
-  font-family: var(--serif);
-  font-size: 16px;
-  line-height: 1.55;
-  padding-left: 1.6em;
-  text-indent: -1.6em;
-  margin-bottom: 6px;
-  user-select: text;
-  cursor: text;
-}
-
-.sense-num {
-  font-family: var(--sans);
-  font-size: 12px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-  padding-right: 0.55em;
-}
-
-.sense-pos {
-  font-style: italic;
-  color: var(--faint);
-  padding-right: 0.4em;
-}
-
-.sense-example {
-  display: block;
-  text-indent: 0;
-  font-style: italic;
-  color: var(--faint);
-  font-size: 14.5px;
-  margin: 2px 0 0 0;
-}
-
-.synonyms {
-  font-family: var(--serif);
-  font-size: 15px;
-  margin-top: 12px;
-  user-select: text;
-}
-
-.synonyms .syn-label {
-  font-family: var(--sans);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--faint);
-  padding-right: 0.6em;
-}
-
-.synonyms .syn-note {
-  display: block;
-  font-family: var(--sans);
-  font-size: 11px;
-  color: var(--faint);
-  margin-top: 3px;
-}
-
-.entry-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 14px;
-  margin-top: 12px;
-  font-size: 11.5px;
-  color: var(--faint);
-}
-
-.entry-meta a,
-.link-quiet {
-  color: var(--faint);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  font-size: 11.5px;
-}
-
-.link-quiet:hover {
-  color: var(--pen);
-}
-
-/* A quiet link that is busy still has to look busy: several seconds of an AI
-   request would otherwise pass with no sign the click registered. */
-.link-quiet:disabled {
-  opacity: 0.5;
-  cursor: default;
-  text-decoration: none;
-}
-
-.link-quiet:disabled:hover {
-  color: var(--faint);
-}
+/* Tiles hang out by their padding, so that names line up with the title. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 2px 14px; margin: 18px 0 0 -10px; }
+.tiles .px-tile { width: 100%; min-height: 40px; padding: 7px 10px; font-weight: 500; text-align: left; color: var(--text-bright); }
 
 /* ---- today ---- */
 
-.today-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.today-heading .link-quiet {
-  flex: 0 0 auto;
-}
-
-.today-heading .link-quiet:disabled {
-  color: var(--hairline);
-  /* This one dims by colour alone; the global rule's opacity on top of an
-     already-hairline grey would fade it to nothing. */
-  opacity: 1;
-  cursor: default;
-  text-decoration: none;
-}
-
-.today-list {
-  margin-top: 4px;
-}
-
-.today-item {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  padding: 13px 0;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.tick {
-  flex: 0 0 auto;
-  width: 17px;
-  height: 17px;
-  border: 1.5px solid var(--faint);
-  border-radius: 2px;
-  position: relative;
-  /* Geometry, not baseline: WebKit moves a button's baseline to the ✓ glyph
-     once the ::after appears, which sank completed boxes below their row. */
-  align-self: flex-start;
-  top: 5px;
-  transition: border-color 120ms ease;
-}
-
-.tick:hover {
-  border-color: var(--ink);
-}
-
-.today-item.ticked .tick {
-  border-color: var(--pen);
-}
-
-.today-item.ticked .tick::after {
-  content: "\2713";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--pen);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.today-word {
-  font-family: var(--serif);
-  font-weight: 700;
-  font-size: 17px;
-  white-space: nowrap;
-}
-
-.today-def {
-  font-family: var(--serif);
-  font-size: 14.5px;
-  color: var(--faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.today-item.ticked .today-word,
-.today-item.ticked .today-def {
-  color: var(--faint);
-}
+#today-progress { margin: 4px 0 14px; }
+#today-list .info { flex: 1; }
+#today-list .control { width: 130px; }
+.stacked.stacked { flex-direction: column; align-items: flex-start; justify-content: center; min-width: 0; max-width: 100%; }
+.stacked .detail { max-width: 100%; font-size: 0.88rem; font-weight: 400; color: var(--text-muted); }
+#today-list .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#today-list .info, #today-list .stacked { width: 100%; }
 
 /* ---- review ---- */
 
-.review-stage {
-  min-height: 380px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 8px;
-}
-
-.review-progress {
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-  margin-bottom: 26px;
-}
-
-.card-word {
-  font-family: var(--serif);
-  font-weight: 700;
-  font-size: 42px;
-}
-
-.card-phonetic {
-  font-family: var(--serif);
-  font-size: 16px;
-  color: var(--faint);
-}
-
-.card-back {
-  margin-top: 22px;
-  max-width: 48ch;
-  animation: settle 180ms ease;
-}
-
-@keyframes settle {
-  from {
-    opacity: 0;
-    transform: translateY(3px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.card-back .sense {
-  text-align: left;
-}
-
-.reveal-hint {
-  margin-top: 30px;
-  font-size: 12px;
-  color: var(--faint);
-}
-
-.grade-row {
-  display: flex;
-  gap: 26px;
-  margin-top: 34px;
-}
-
-.grade {
-  font-size: 14px;
-  color: var(--faint);
-  padding: 6px 2px;
-  border-bottom: 2px solid transparent;
-  transition: color 120ms ease;
-}
-
-.grade:hover {
-  color: var(--ink);
-  border-bottom-color: var(--ink);
-}
-
-.grade.grade-again:hover {
-  color: var(--pen);
-  border-bottom-color: var(--pen);
-}
+#review-progress { width: min(40%, 260px); }
+#review-progress span { color: var(--text-bright); font-weight: 600; }
+#review-area { min-height: 100%; display: grid; }
+.review-stage { display: grid; align-content: center; justify-items: center; gap: 28px; padding: 18px 0 28px; cursor: pointer; }
+.review-stage.revealed { cursor: default; align-content: start; }
+.review-stage:focus { outline: none; }
+.card-front { display: grid; justify-items: center; gap: 10px; }
+.card-word { font-size: clamp(2.1rem, 5vw, 3.1rem); font-weight: 700; letter-spacing: -1px; line-height: 1.15; text-align: center; overflow-wrap: anywhere; color: var(--text-bright); }
+.card-front .phonetic { font-size: 1.06rem; }
+.card-back { display: grid; gap: 20px; width: min(100%, 620px); }
 
 /* ---- essay ---- */
 
-#essay-text {
-  width: 100%;
-  min-height: 240px;
-  resize: vertical;
-  font-family: var(--serif);
-  font-size: 15.5px;
-  line-height: 1.6;
-  color: var(--ink);
-  background: var(--wash);
-  border: 1px solid var(--hairline);
-  border-radius: 3px;
-  padding: 16px 18px;
-  user-select: text;
+.essay-draft { display: flex; height: 100%; }
+#essay-text { flex: 1; height: auto; min-height: 180px; font-size: 1rem; line-height: 1.65; scrollbar-width: none; }
+.report-table td { vertical-align: top; }
+.report-word { white-space: nowrap; }
+.report-word .headword { display: block; font-size: 1rem; }
+.report-word .px-tag { display: inline-block; margin: 5px 5px 2px 0; }
+.report-sentence { line-height: 1.5; }
+.report-sentence + .report-sentence { margin-top: 6px; }
+.report-table td.number { font-size: 1rem; font-weight: 600; color: var(--text-bright); }
+.review-part:first-child .px-section { margin-top: 8px; }
+.improvement { max-width: 74ch; margin-bottom: 14px; }
+.improvement h4 { font-weight: 600; color: var(--text-bright); }
+
+/* ---- sync ---- */
+
+#view-sync .value { max-width: 60%; }
+#mirror-notes { margin-top: 14px; }
+#mirror-notes .px-button { display: block; margin-top: 8px; }
+
+.conflict-list { padding-top: 4px; }
+.conflict.conflict { padding-block: 10px; }
+.conflict .info { flex: 1; }
+.conflict-actions { flex: none; display: flex; gap: 6px; }
+.conflict-verdict { display: flex; align-items: baseline; gap: 10px; width: 100%; padding-bottom: 6px; font-size: 0.94rem; }
+.conflict-verdict .px-tag { flex: none; }
+/* A pass owns the list while it runs, and each card once it is decided. */
+.conflict-list.busy .conflict-actions, .conflict.resolving .conflict-actions { opacity: 0.35; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .conflict-list.deciding .stacked { animation: conflict-reading 1.2s steps(2, jump-none) infinite alternate; }
+    .conflict-verdict { animation: verdict-arrive 0.24s steps(4); }
 }
+@keyframes conflict-reading { to { opacity: 0.45; } }
+@keyframes verdict-arrive { from { opacity: 0; transform: translateX(-8px); } }
 
-#essay-text:focus {
-  outline: none;
-  border-color: var(--faint);
-}
+/* ---- pop-ups ---- */
 
-.essay-actions {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-top: 14px;
-}
+.pop-up-card.wide { width: min(720px, 100%); }
+.pop-up-card .px-row { min-height: 0; margin-top: 14px; }
+.pop-up-note { margin-top: 14px; font-size: 0.92rem; color: var(--text-muted); }
+.pop-up-status { margin-top: 14px; }
+.pop-up-status.error { color: var(--danger); }
+.pop-up-card .scroll-list { flex: 0 1 auto; min-height: 60px; margin-top: 12px; }
+.pop-up-card .scroll-list:focus-visible { outline: none; }
+.pop-up-card .px-table tbody tr:nth-child(even) { background: var(--bg-dark); }
+.pop-up-card td:first-child { width: 40%; font-weight: 500; color: var(--text-bright); }
+.pop-up-card td { vertical-align: top; }
 
-.file-label {
-  font-size: 13px;
-  color: var(--faint);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
+.about-card { width: min(420px, 100%); }
+.about-head { display: flex; align-items: center; gap: 18px; margin-block: 8px 14px; }
+.about-head img { width: 56px; height: 56px; }
+.about-head h2 { margin: 0; }
 
-.file-label:hover {
-  color: var(--ink);
-}
-
-.essay-count {
-  font-size: 12px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-  margin-left: auto;
-}
-
-.button-primary {
-  font-size: 14px;
-  padding: 8px 18px;
-  border: 1px solid var(--ink);
-  border-radius: 3px;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.button-primary:hover {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.button-primary:disabled {
-  color: var(--faint);
-  background: transparent;
-  border-color: var(--faint);
-  cursor: wait;
-}
-
-#essay-report {
-  margin-top: 34px;
-}
-
-.report-summary {
-  font-family: var(--serif);
-  font-size: 16px;
-  margin-bottom: 20px;
-  max-width: 50ch;
-}
-
-.report-section {
-  margin-bottom: 24px;
-}
-
-.report-word {
-  border-bottom: 1px solid var(--hairline);
-  padding: 12px 0;
-}
-
-.report-word-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.report-word-head .headword {
-  font-size: 16px;
-}
-
-.report-count {
-  font-size: 12px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.flag {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--pen);
-}
-
-.report-sentence {
-  font-family: var(--serif);
-  font-size: 14.5px;
-  color: var(--faint);
-  margin-top: 6px;
-  padding-left: 14px;
-  border-left: 2px solid var(--hairline);
-  user-select: text;
-}
-
-.note-list {
-  font-family: var(--serif);
-  font-size: 15px;
-  list-style: none;
-}
-
-.note-list li {
-  padding-left: 16px;
-  text-indent: -16px;
-  margin-bottom: 6px;
-}
-
-.note-list li::before {
-  content: "\2013\00a0";
-  color: var(--pen);
-}
-
-/* ---- quick lookup ---- */
-
-.lookup {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 11vh 24px 32px;
-  background: rgba(12, 11, 10, 0.35);
-}
-
-.lookup-card {
-  width: 100%;
-  max-width: 480px;
-  max-height: 74vh;
-  overflow-y: auto;
-  background: var(--paper);
-  border: 1px solid var(--hairline);
-  border-radius: 4px;
-  padding: 20px 24px 18px;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.22);
-}
-
-#lookup-input {
-  width: 100%;
-  font-family: var(--serif);
-  font-size: 21px;
-  color: var(--ink);
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--hairline);
-  padding: 6px 0 10px;
-  user-select: text;
-}
-
-#lookup-input::placeholder {
-  color: var(--faint);
-  opacity: 0.7;
-}
-
-#lookup-input:focus {
-  outline: none;
-  border-bottom-color: var(--ink);
-}
-
-.lookup-word {
-  margin: 18px 0 8px;
-}
-
-.lookup-word .phonetic {
-  margin-left: 9px;
-}
-
-#lookup-result .entry-meta {
-  margin-top: 14px;
-}
-
-.lookup-hint {
-  margin-top: 16px;
-  font-size: 11px;
-  color: var(--faint);
-}
-
-/* ---- stronger words ---- */
-
-.word-upgrades {
-  margin: 12px 0 24px;
-}
-
-.word-upgrades summary {
-  width: fit-content;
-  color: var(--faint);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.word-upgrades .hint {
-  margin: 12px 0;
-  color: var(--faint);
-  font-size: 12px;
-}
-
-.upgrade-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-
-.upgrade-form input {
-  flex: 1 1 180px;
-  min-width: 0;
-  padding: 9px 0;
-  font-family: var(--serif);
-  font-size: 18px;
-  color: var(--ink);
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.upgrade-results {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 20px;
-  padding: 0;
-  margin: 14px 0 0;
-  list-style: none;
-}
-
-.upgrade-results .headword {
-  font-size: 18px;
-}
-
-/* ---- about ---- */
-
-.about-dialog {
-  width: calc(100% - 48px);
-  max-width: 420px;
-  margin: auto;
-  padding: 24px;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--hairline);
-  border-radius: 4px;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.22);
-}
-
-.about-dialog::backdrop {
-  background: rgba(12, 11, 10, 0.35);
-}
-
-.about-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 24px;
-}
-
-.about-mark {
-  margin-bottom: 18px;
-}
-
-.about-lede {
-  font-family: var(--serif);
-  font-size: 16px;
-}
-
-.about-source {
-  margin-top: 14px;
-  font-size: 12px;
-  color: var(--faint);
-}
+.lookup { align-items: start; padding-top: 11vh; }
+.lookup-card { width: min(560px, 100%); }
+.lookup-card .field-line { margin-block: 4px; }
+#lookup-result:empty { display: none; }
+#lookup-result { margin-block: 14px 6px; }
+#lookup-result .entry-foot { margin-top: 20px; }
+#lookup-result .ai-tool { margin-top: 20px; }
+.lookup-word { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 12px; }
+.lookup-word h2 { margin: 0; }
 
 /* ---- gate (web: the password screen) ----
    The page itself is public — GitHub Pages cannot serve a private site on a
    free account — so this is not a curtain over the interface. The password
    derives the key that decrypts the token and the bank; without it there is
-   nothing here to look at. */
+   nothing here to look at. It blocks the page because nothing else can happen
+   first. */
 
 .gate {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px 24px;
-  background: var(--paper);
-  overflow-y: auto;
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+    display: grid;
+    align-content: safe center;
+    justify-items: center;
+    gap: 14px;
+    padding: 14px;
+    overflow-y: auto;
+    scrollbar-width: none;
+    background: var(--bg-dark);
+}
+.gate-card { width: min(100%, 560px); }
+.gate-form { padding: 10px 18px 8px; }
+.gate-head { display: flex; align-items: center; gap: 18px; margin-bottom: 20px; }
+.gate-head img { flex: none; width: 56px; height: 56px; }
+.gate-form h1 { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.6px; line-height: 1.2; color: var(--text-bright); }
+.gate-head p { margin-top: 4px; }
+.gate-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+.gate-fields .gate-field:nth-child(n + 3) { grid-column: 1 / -1; }
+.gate-field { display: block; }
+.gate-field > span { display: block; margin-bottom: 5px; font-weight: 500; color: var(--text-bright); }
+.gate-field small { display: block; margin-top: 5px; font-size: 0.88rem; line-height: 1.4; color: var(--text-muted); }
+.gate-field b { font-weight: 600; color: var(--text-main); }
+/* The line is always there, so that an error doesn't move the card. */
+.gate-error { min-height: 1.5em; margin-top: 12px; color: var(--danger); }
+.gate-error[hidden] { display: block !important; visibility: hidden; }
+.gate-note { margin-top: 14px; font-size: 0.88rem; line-height: 1.4; color: var(--text-muted); }
+.gate-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.gate-actions .primary { min-width: 140px; min-height: 42px; margin-left: auto; font-size: 1rem; }
+.gate-foot { width: min(100%, 560px); padding: 0 30px; font-size: 0.88rem; text-align: center; text-wrap: balance; color: var(--text-muted); }
+.unsupported { margin: auto; max-width: 52ch; padding: 24px; text-align: center; }
+
+/* ---- smaller windows ---- */
+
+@media (max-width: 950px) {
+    #bank-sort { width: 180px; }
+    .view .search-container { width: 150px; }
+    .facts { column-gap: 32px; }
 }
 
-.gate-card {
-  width: 100%;
-  max-width: 380px;
-}
-
-.gate-mark {
-  margin-bottom: 22px;
-}
-
-.gate-lede {
-  font-family: var(--serif);
-  font-size: 16px;
-  line-height: 1.45;
-  color: var(--faint);
-  margin-bottom: 20px;
-}
-
-.gate-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.gate-form input {
-  width: 100%;
-  font: inherit;
-  font-size: 15px;
-  color: var(--ink);
-  background: var(--wash);
-  border: 1px solid var(--hairline);
-  border-radius: 3px;
-  padding: 9px 11px;
-  user-select: text;
-}
-
-.gate-form input::placeholder {
-  color: var(--faint);
-  opacity: 0.7;
-}
-
-.gate-form input:focus {
-  outline: none;
-  border-color: var(--ink);
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.field > span {
-  font-size: 11.5px;
-  letter-spacing: 0.04em;
-  text-transform: lowercase;
-  color: var(--faint);
-}
-
-.field small {
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--faint);
-}
-
-.field em {
-  font-style: normal;
-  color: var(--ink);
-}
-
-.gate-form .button-primary {
-  align-self: flex-start;
-  margin-top: 4px;
-}
-
-.gate-error {
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--pen);
-}
-
-.gate-form .link-quiet {
-  align-self: flex-start;
-  text-align: left;
-}
-
-.gate-foot {
-  margin-top: 28px;
-  padding-top: 16px;
-  border-top: 1px solid var(--hairline);
-  font-size: 11px;
-  line-height: 1.65;
-  color: var(--faint);
-}
-
-.gate-foot em {
-  font-style: italic;
-  color: var(--ink);
-}
-
-/* ---- sync ---- */
-
-.sync-line {
-  margin-top: auto;
-  text-align: left;
-  font-size: 12px;
-  padding: 6px 0;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.sync-line.sync-ok {
-  color: var(--faint);
-}
-
-.sync-line.sync-busy {
-  color: var(--ink);
-}
-
-.sync-line.sync-error {
-  color: var(--pen);
-}
-
-.sync-line:not([hidden]) + .update-line {
-  margin-top: 8px;
-}
-
-.sync-facts {
-  margin-top: 4px;
-  font-size: 13px;
-}
-
-.sync-facts > div {
-  display: flex;
-  gap: 14px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.sync-facts dt {
-  flex: 0 0 96px;
-  font-size: 11.5px;
-  letter-spacing: 0.04em;
-  color: var(--faint);
-  padding-top: 2px;
-}
-
-.sync-facts dd {
-  min-width: 0;
-  font-family: var(--serif);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-.sync-actions {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-top: 24px;
-}
-
-.sync-note {
-  margin-top: 26px;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
-  font-size: 11.5px;
-  line-height: 1.65;
-  color: var(--faint);
-  max-width: 46ch;
-}
-
-.sync-form {
-  max-width: 380px;
-  margin-top: 4px;
-}
-
-/* ---- ai assist ---- */
-
-.ai-block {
-  margin-top: 40px;
-  padding-top: 22px;
-  border-top: 1px solid var(--hairline);
-}
-
-.ai-block .sync-heading {
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--faint);
-  font-weight: 400;
-  margin-bottom: 16px;
-}
-
-/* A row of buttons at the foot of any form. (The essay view has its own
-   `.essay-actions`; this is the same shape without the borrowed name.) */
-.form-actions {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-top: 14px;
-}
-
-/* What leaves the device is the part worth reading twice, so it keeps the
-   full line height of prose rather than shrinking away like a footnote. */
-.field small.ai-data-note {
-  display: block;
-  margin-top: 8px;
-  line-height: 1.65;
-}
-
-/* A checkbox reads as a control, not a caption, so it keeps the ink colour
-   the field labels give up — and sits on the baseline of its own word rather
-   than floating above it. */
-.check-line {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  cursor: pointer;
-}
-
-.check-line input {
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  accent-color: var(--pen);
-  cursor: pointer;
-}
-
-.check-line span {
-  font-size: 12.5px;
-  text-transform: lowercase;
-  color: var(--ink);
-}
-
-/* The AI affordances are quiet by design — a pen-coloured outline rather
-   than the solid ink of a primary button, so the non-AI path stays the
-   default and the AI reads as an optional layer. */
-.button-ai {
-  font-size: 14px;
-  padding: 8px 18px;
-  border: 1px solid var(--pen);
-  color: var(--pen);
-  border-radius: 3px;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.button-ai:hover {
-  background: var(--pen);
-  color: var(--paper);
-}
-
-.button-ai:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.ai-triggers {
-  margin-top: 10px;
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.ai-tool-result {
-  margin-top: 12px;
-  padding: 12px 0 4px;
-  border-top: 1px dashed var(--hairline);
-}
-
-.ai-tool-result .report-summary {
-  margin-bottom: 10px;
-}
-
-.ai-tool-body {
-  user-select: text;
-}
-
-.ai-tool-body .add-status {
-  margin: 4px 0 8px;
-}
-
-.nuance-row {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 5px 0;
-}
-
-.nuance-word {
-  font-size: 16px;
-  flex: 0 0 auto;
-}
-
-.nuance-note {
-  font-family: var(--serif);
-  font-size: 14.5px;
-  color: var(--faint);
-}
-
-.ai-nuance-detail {
-  margin-top: 8px;
-  user-select: text;
-}
-
-.nuance-distinction {
-  font-family: var(--serif);
-  font-size: 14.5px;
-  line-height: 1.55;
-  padding-left: 14px;
-  border-left: 2px solid var(--hairline);
-  margin-top: 6px;
-}
-
-.nuance-distinction strong {
-  font-weight: 700;
-}
-
-.nuance-guidance {
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 14.5px;
-  color: var(--faint);
-  margin-top: 10px;
-}
-
-.ai-example {
-  font-family: var(--serif);
-  user-select: text;
-  cursor: text;
-}
-
-/* ---- ai essay review ---- */
-
-#ai-review-output {
-  margin-top: 26px;
-}
-
-.ai-review-card {
-  border: 1px solid var(--hairline);
-  border-left: 2px solid var(--pen);
-  border-radius: 3px;
-  padding: 20px 22px 16px;
-  animation: settle 180ms ease;
-}
-
-.ai-review-title {
-  font-family: var(--sans);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--faint);
-  font-weight: 400;
-  margin-bottom: 12px;
-}
-
-.ai-summary {
-  font-family: var(--serif);
-  font-size: 16px;
-}
-
-.ai-review-card .syn-label {
-  display: block;
-  font-family: var(--sans);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--faint);
-  margin-bottom: 6px;
-}
-
-.ai-review-card .report-section {
-  margin-top: 18px;
-}
-
-.ai-review-card .report-word {
-  border-bottom: none;
-  padding: 8px 0;
-}
-
-.ai-imp-title {
-  font-size: 15.5px;
-}
-
-.ai-review-card .report-sentence {
-  margin-top: 4px;
-}
-
-.ai-review-note {
-  margin-top: 18px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hairline);
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--faint);
-}
-
-/* ---- local backup + conflicts ---- */
-
-.sync-block {
-  margin-top: 30px;
-  padding-top: 22px;
-  border-top: 1px solid var(--hairline);
-}
-
-.sync-heading {
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--faint);
-  font-weight: 400;
-}
-
-.sync-blurb {
-  font-family: var(--serif);
-  font-size: 14px;
-  line-height: 1.6;
-  margin-top: 10px;
-  margin-bottom: 16px;
-  max-width: 52ch;
-}
-
-.sync-block .sync-form {
-  margin-top: 0;
-}
-
-.sync-block .sync-actions {
-  margin-top: 16px;
-}
-
-.sync-warnings {
-  list-style: none;
-  margin-top: 18px;
-  font-size: 11.5px;
-  line-height: 1.65;
-  color: var(--faint);
-  max-width: 52ch;
-}
-
-.sync-warnings li {
-  padding-left: 14px;
-  text-indent: -14px;
-  margin-top: 6px;
-}
-
-.sync-warnings li::before {
-  content: "— ";
-}
-
-.conflict-list {
-  list-style: none;
-}
-
-.conflict {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.conflict-word {
-  font-family: var(--serif);
-  font-size: 16px;
-}
-
-.conflict-why {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--faint);
-  margin-top: 4px;
-  max-width: 52ch;
-}
-
-.conflict-actions {
-  display: flex;
-  gap: 16px;
-  margin-top: 8px;
-}
-
-.field-note {
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: var(--faint);
-  max-width: 46ch;
-}
-
-.field-note em {
-  font-style: normal;
-  color: var(--ink);
-}
-
-/* A file input is unstylable, so its label carries the affordance. */
-.file-label {
-  cursor: pointer;
-  background: none;
-  border: 0;
-  padding: 0;
-}
-
-#backup-status {
-  margin-top: 16px;
-  padding-top: 0;
-  border-top: 0;
-}
-
-/* ---- resolving conflicts with a model ----
- *
- * The list is a short one and the answers arrive together, so they are shown
- * one at a time: a verdict lands on a card, the card settles, and the next
- * one follows. Reading three at once tells you nothing; watching them go by
- * tells you what was decided about which word. The whole sequence is driven
- * by timers rather than by animation events, so it plays out identically for
- * anyone who has asked for less motion.
- */
-.conflict-list.deciding .conflict {
-  /* rgba first, so a WebKitGTK without color-mix() still shows the sweep. */
-  background: linear-gradient(
-    100deg,
-    transparent 35%,
-    rgba(0, 0, 0, 0.05) 50%,
-    transparent 65%
-  );
-  background: linear-gradient(
-    100deg,
-    transparent 35%,
-    color-mix(in srgb, var(--pen) 7%, transparent) 50%,
-    transparent 65%
-  );
-  background-size: 300% 100%;
-  animation: conflict-reading 1.6s ease-in-out infinite;
-}
-
-@keyframes conflict-reading {
-  from {
-    background-position: 130% 0;
-  }
-  to {
-    background-position: -30% 0;
-  }
-}
-
-.conflict-verdict {
-  font-size: 12px;
-  line-height: 1.6;
-  margin-top: 6px;
-  max-width: 52ch;
-  padding-left: 10px;
-  border-left: 2px solid var(--hairline);
-  animation: verdict-arrive 260ms ease both;
-}
-
-.conflict-verdict.restored {
-  border-left-color: var(--pen);
-}
-
-@keyframes verdict-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.conflict-list.busy .conflict-actions,
-.conflict.resolving .conflict-actions {
-  opacity: 0.35;
-  pointer-events: none;
-  transition: opacity 200ms ease;
-}
-
-.conflict.resolved {
-  animation: conflict-settle 420ms ease forwards;
-}
-
-@keyframes conflict-settle {
-  to {
-    opacity: 0.45;
-    transform: translateX(6px);
-  }
-}
-
-/* Give the reading column the full window on narrow screens. The fixed rail
-   and desktop gutters otherwise leave less than a word's width on a phone. */
 @media (max-width: 760px) {
-  html,
-  body {
-    height: auto;
-    min-height: 100%;
-  }
+    #view-bank .page-note { display: none; }
+    #view-bank .top-bar > .top-tools { flex: 1; min-width: 0; margin-left: 8px; }
+    #bank-tools, .view .search-container { flex: 1; min-width: 0; width: auto; }
+    #bank-sort { width: 100%; }
+    .sense { max-width: none; }
+}
 
-  body {
-    display: block;
-  }
+@media (max-width: 535px) {
+    /* The title and the order on one line, the search on the next */
+    #view-bank .top-bar { flex-wrap: wrap; align-content: flex-start; gap: 8px; min-height: 104px; padding: 10px 0 12px; }
+    #view-bank .top-bar > .top-tools:not([hidden]) { display: contents; }
+    #bank-tools { flex: 1 1 100px; }
+    .view .search-container { flex: 1 1 100%; order: 1; }
+    .field-line .px-button { min-width: 0; }
+    .entry-due { font-size: 0.88rem; }
+    /* The title and the count on one line, what to do with the draft on the next */
+    #view-essay .top-bar { flex-wrap: wrap; gap: 8px 12px; padding: 10px 0 12px; }
+    #view-essay .top-tools { width: 100%; margin-left: 0; }
+    #view-essay .top-tools .px-button { flex: 1; padding-inline: 8px; }
+    #today-list .control { width: 108px; }
+    #today-list .detail { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    #review-progress { width: 50%; }
+    .conflict { flex-wrap: wrap; }
+    .conflict .info { flex: 1 1 100%; }
+    .gate-fields { grid-template-columns: 1fr; }
+    .gate-fields .gate-field { grid-column: 1 / -1; }
+    .gate-form { padding-inline: 8px; }
+    .report-word { white-space: normal; }
+    .px-table :is(th, td) { padding-inline: 7px; }
+}
 
-  .rail {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0 20px;
-    padding: 14px 20px 8px;
-    border-right: 0;
-    border-bottom: 1px solid var(--hairline);
-  }
-
-  .rail .wordmark {
-    grid-column: 1;
-    grid-row: 1;
-    margin: 0 0 8px;
-  }
-
-  .rail-links {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 0 16px;
-  }
-
-  .rail-link {
-    margin-left: 0;
-    padding: 5px 0 7px;
-    border-left: 0;
-    border-bottom: 2px solid transparent;
-  }
-
-  .rail-link.active {
-    border-bottom-color: var(--pen);
-  }
-
-  .rail .rail-about,
-  .rail .sync-line:not([hidden]) ~ .rail-about,
-  .rail .update-line:not([hidden]) + .rail-about {
-    grid-column: 2;
-    grid-row: 1;
-    margin: 0 0 8px;
-  }
-
-  .sync-line,
-  .update-line {
-    grid-column: 1 / -1;
-    margin-top: 6px;
-    padding: 0;
-  }
-
-  main {
-    overflow: visible;
-    padding: 24px 20px 48px;
-  }
-
-  .bank-tools {
-    align-items: center;
-    gap: 8px 14px;
-  }
-
-  .guide-words {
-    flex: 1 1 100%;
-  }
-
-  .bank-sort {
-    margin-left: 0;
-  }
-
-  .entry-head,
-  .report-word-head,
-  .essay-actions,
-  .sync-actions,
-  .form-actions,
-  .grade-row {
-    flex-wrap: wrap;
-  }
-
-  .entry-head,
-  .report-word-head {
-    gap: 2px 8px;
-  }
-
-  .essay-actions,
-  .sync-actions,
-  .form-actions {
-    gap: 10px 18px;
-  }
-
-  .headword,
-  .card-word {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .card-word {
-    max-width: 100%;
-  }
-
-  .sync-facts dt {
-    flex-basis: 86px;
-  }
-
-  .today-item {
-    display: grid;
-    grid-template-columns: 17px minmax(0, 1fr);
-    align-items: start;
-    gap: 2px 14px;
-  }
-
-  .today-item .tick {
-    grid-row: 1 / 3;
-    top: 3px;
-  }
-
-  .today-word,
-  .today-def {
-    grid-column: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .today-def {
-    overflow: visible;
-    text-overflow: clip;
-  }
-
-  .essay-count {
-    margin-left: 0;
-  }
-
-  .lookup {
-    padding: 6vh 16px 16px;
-  }
-
-  .lookup-card {
-    max-height: 100%;
-  }
-
-  .gate {
-    align-items: flex-start;
-  }
-
-  .gate-card {
-    margin-block: auto;
-  }
+/* The setup screen in a low window */
+@media (max-height: 660px) {
+    .gate-head { margin-bottom: 12px; }
+    #gate-setup .gate-head p { display: none; }
+    #gate-setup .gate-head img { width: 42px; height: 42px; }
+    .gate-fields { gap: 9px 16px; }
+    .gate-field > span { margin-bottom: 3px; }
+    .gate-error { margin-top: 6px; }
 }

@@ -77,15 +77,17 @@ async function boot() {
       dueWords: () => [],
       getBank: () => ({ today: { words: [] } }),
     },
-    getAiSettings: () => ({}),
-    aiReady: () => false,
+    getAiSettings: () => ({ key: "sk-test" }),
+    aiReady: () => true,
   });
   view.renderTypingView();
   await until(() => document.querySelectorAll("#tt-words .tt-word").length > 0, "a passage");
   return { window, view };
 }
 
-const { window } = await boot();
+// The AI is not asked for a passage until a test below wants one, and then it refuses.
+globalThis.fetch = async () => new Response('{"error":{"message":"Not today"}}', { status: 400 });
+const { window, view } = await boot();
 
 /** The words on screen, which are the words the run is asking for. */
 const passage = () =>
@@ -129,10 +131,10 @@ test("a finished test is filed once, however many keys land on the result", asyn
 
 test("the next test files its own result, and the guard does not outlive the run", async () => {
   const before = filed().length;
-  // "next test" is the button the result screen offers; pressing it is the
-  // only thing on that screen that should start anything.
-  const next = [...document.querySelectorAll("#tt-result button")].find(
-    (button) => button.textContent === "next test"
+  // "Next test" is the first command beside the dialogue box; pressing one of
+  // those is the only thing on that screen that should start anything.
+  const next = [...document.querySelectorAll("#commands button")].find(
+    (button) => button.textContent === "Next test"
   );
   assert.ok(next, "the result screen offers a next test");
   next.click();
@@ -142,4 +144,62 @@ test("the next test files its own result, and the guard does not outlive the run
   send(`${words.join(" ")} `);
   await until(() => filed().length > before, "the second result to be filed");
   assert.equal(filed().length, before + 1, "a second test, a second entry");
+});
+
+const openMode = async (mode) => {
+  document.querySelector(`#tt-modes [data-tab="${mode}"]`).click();
+  await settle();
+  await settle();
+};
+
+test("the outcome names only a key that works", async () => {
+  await openMode("zen");
+  document.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+  send("whatever comes ");
+  press("Enter");
+  const detail = () => document.getElementById("help-detail").textContent;
+  assert.equal(document.getElementById("tt-result").hidden, false);
+  // Zen takes the backtick as text, and there is no restart key to fall back on.
+  assert.match(detail(), /Choose Next test\. Esc takes you to it\.$/);
+  press("`");
+  assert.equal(document.getElementById("tt-result").hidden, false, "the backtick is not one of them");
+  press("Escape");
+  assert.equal(document.activeElement.textContent, "Next test", "and Esc is");
+
+  await openMode("words");
+  send(`${passage().join(" ")} `);
+  assert.match(detail(), /Press ` for another test\.$/);
+});
+
+test("the cursor stays on the way out of an empty stage while the AI keeps failing", async (t) => {
+  // The queue would go on asking, and the process with it.
+  t.after(async () => {
+    await openMode("words");
+    view.suspendTypingView();
+  });
+  const empty = document.getElementById("tt-empty");
+  const retry = () => empty.querySelector(".px-button");
+  await openMode("quote");
+  document.getElementById("tt-open-settings").click();
+  const source = document.querySelector('#tt-settings-list [data-key="quoteSource"] select');
+  source.value = "ai";
+  source.dispatchEvent(new window.Event("change", { bubbles: true }));
+  document.querySelector("#tt-settings .top-tools .primary").click();
+  await until(retry, "the button");
+
+  // The same failure again is not a reason to draw the stage again.
+  const button = retry();
+  button.focus();
+  await openMode("quote");
+  assert.equal(retry(), button);
+  assert.equal(document.activeElement, button);
+
+  // Asked with the keyboard: the button goes away, and its place is kept for it.
+  document.dispatchEvent(new window.Event("keydown", { bubbles: true }));
+  button.click();
+  assert.equal(retry(), null);
+  assert.equal(document.activeElement, empty);
+  await until(retry, "the button to come back");
+  assert.notEqual(retry(), button);
+  assert.equal(document.activeElement, retry());
 });

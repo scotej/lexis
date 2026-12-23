@@ -65,7 +65,7 @@ test("a large bank builds entry details only when opened, retaining links and ex
   assert.equal(body.hidden, false);
   assert.equal(body.querySelectorAll(".sense").length, 4);
   assert.match(body.querySelector(".synonyms").textContent, /alternative/);
-  [...body.querySelectorAll("button")].find(button => button.textContent === "view definition").click();
+  [...body.querySelectorAll("button")].find(button => button.textContent === "View definition").click();
   assert.deepEqual(openedUrls, ["https://example.invalid"]);
   const count = body.childElementCount;
   head.click();

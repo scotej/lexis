@@ -1,27 +1,22 @@
 # Screen fonts
 
-The two faces `styles.css` sets the app in. They are here rather than named and
-hoped for, because the stack they replaced resolved to whatever the desktop had
-— on a Linux machine carrying only DejaVu, every headword and typing passage
-was set in a face the stylesheet was never drawn against.
+`outfit-latin.woff2` is **Outfit**, the one typeface of the interface. It is the
+same file that Ankimon's pixel UI ships, one variable file for the whole weight
+axis, and `pixel-ui.css` declares it as `"Pixel UI"`.
 
-`charis-sil-*.woff2` is **Charis SIL** (regular, italic, bold), SIL's extended
-release of the Bitstream Charter design the `--serif` stack has always asked
-for first. `inter-*.woff2` is **Inter**, carrying the chrome that used to fall
-to `system-ui`: the upright files are one variable file per subset covering the
-whole weight axis, the italics are static Regulars. `styles.css` declares the
-uprights `100 900` and the italics `400`, which is what the files actually
-hold — a face that claims a weight it does not carry is set at the wrong one
-rather than synthesised.
+`inter-latin.woff2`, `inter-latin-ext.woff2` and `inter-greek.woff2` are **Inter**.
+Outfit has no phonetic alphabet and few accents, so Inter sets the phonetics and
+stands in for any letter that Outfit lacks. The Greek one is there for θ, the sound
+in *think*. The files are unmodified Google Fonts builds, and
+the `unicode-range` descriptors in `pixel-ui.css` must stay in step with them: an
+English bank only fetches the latin file, and pays for the rest when an entry
+needs it.
 
-Both are unmodified Google Fonts builds, subset exactly as Google serves them:
-`-latin` covers ASCII and the common punctuation, `-latin-ext` the accented
-ranges plus IPA — so an English bank fetches the latin files alone and pays for
-the rest only where an entry needs it. The `unicode-range` descriptors in
-`styles.css` must stay in step with the file each one names.
+Neither face has an italic here, and `pixel-ui.css` turns synthesis off, so nothing
+in the interface is set in italics.
 
-Licences are beside the files: `CharisSIL-LICENSE.txt` and `Inter-LICENSE.txt`,
-both SIL Open Font License 1.1.
+Licences are beside the files: `Outfit-LICENSE.txt` and `Inter-LICENSE.txt`, both
+SIL Open Font License 1.1.
 
 Nothing here is fetched from a CDN, and the Tauri build's `default-src 'self'`
 covers them without a further rule. The `.ttf` files in the parent directory

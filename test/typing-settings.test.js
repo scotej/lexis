@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_TYPING_SETTINGS,
   SETTINGS_ITEMS,
+  SETTINGS_SCHEMA,
   describeTest,
   engineSettings,
   normalizeTypingSettings,
@@ -41,6 +42,25 @@ test("every setting has a unique key and a usable default", () => {
         item.options.some((option) => option.value === item.fallback),
         `${item.key} defaults to something it does not offer`
       );
+    }
+  }
+});
+
+test("names are short, and every setting has an explanation", () => {
+  const isSentence = (text) => /^[\dA-Z]/.test(text) && !/[—']/.test(text);
+  for (const section of SETTINGS_SCHEMA) {
+    assert.ok(isSentence(section.title) && isSentence(section.blurb), `${section.group} has a title and a blurb`);
+  }
+  for (const item of SETTINGS_ITEMS) {
+    assert.ok(isSentence(item.label), `${item.key}: ${item.label}`);
+    assert.ok(item.label.split(" ").length <= 4, `${item.key} has a name of up to four words`);
+    // The dialogue box has room for one sentence and a detail.
+    for (const text of [item.help, item.detail, ...(item.options ?? []).map((option) => option.help)]) {
+      if (text === undefined && text !== item.help) continue;
+      assert.match(text ?? "", /^[\dA-Z][^—']*[.]$/, `${item.key} explains itself in a sentence: ${text}`);
+    }
+    for (const { label } of item.options ?? []) {
+      assert.ok(isSentence(label) && label.split(" ").length <= 5, `${item.key} offers a short name: ${label}`);
     }
   }
 });
@@ -136,8 +156,14 @@ test("a test describes itself readably", () => {
   assert.equal(describeTest({ ...DEFAULT_TYPING_SETTINGS, mode: "words", wordCount: 25 }), "25 words");
   assert.equal(
     describeTest({ ...DEFAULT_TYPING_SETTINGS, mode: "quote", quoteLengths: ["thicc", "short"] }),
-    "quote — short, thicc"
+    "Short and thicc quotes"
   );
+  assert.equal(describeTest(DEFAULT_TYPING_SETTINGS), "Medium quotes");
+  assert.equal(
+    describeTest({ ...DEFAULT_TYPING_SETTINGS, quoteLengths: ["thicc", "long", "medium", "short"] }),
+    "Quotes of any length"
+  );
+  assert.equal(describeTest({ ...DEFAULT_TYPING_SETTINGS, mode: "zen" }), "Zen");
 });
 
 /* ---- the record book ---- */

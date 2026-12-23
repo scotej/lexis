@@ -89,7 +89,7 @@ test('missing key, AI errors and save errors leave controls usable and show the 
   broken.$('bank-export').click();
   broken.$('export-save').click();
   await tick();
-  assert.match(broken.$('export-status').textContent, /disk full/);
+  assert.match(broken.$('export-status').textContent, /disk full/i);
   assert.equal(broken.$('export-save').disabled, false);
   const cancelled = setup(undefined, { savePdf: async () => false });
   cancelled.$('bank-export').click();

@@ -31,20 +31,20 @@ export function installWordUpgrades({ document = globalThis.document, onLookup,
     results.replaceChildren();
     status.hidden = false;
     status.classList.remove("error");
-    status.textContent = `finding alternatives to “${word}”…`;
+    status.textContent = `Finding alternatives to “${word}”…`;
     try {
       const words = await findUpgrades(word);
       if (seq !== sequence) return;
       status.textContent = words.length
-        ? `alternatives to “${word}” · open a word to check its meaning and add it to your bank`
-        : `no stronger alternatives found for “${word}” · try another word`;
+        ? `These can replace “${word}”. Open one to check its meaning and add it to your bank.`
+        : `There are no stronger alternatives for “${word}”. Try another word.`;
       for (const candidate of words) {
         const item = document.createElement("li");
         const lookup = document.createElement("button");
         lookup.type = "button";
-        lookup.className = "link-quiet headword";
+        lookup.className = "px-tile headword";
         lookup.textContent = candidate.word;
-        lookup.setAttribute("aria-label", `look up ${candidate.word}`);
+        lookup.setAttribute("aria-label", `Look up ${candidate.word}`);
         lookup.addEventListener("click", () => onLookup(candidate.word));
         item.append(lookup);
         results.append(item);

@@ -4,11 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>lexis</title>
-    <!-- Inline so the page stays self-contained and makes no extra request. -->
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='25' x='2' font-size='24' font-family='Georgia,serif' font-style='italic'%3El%3C/text%3E%3Ccircle cx='20' cy='24' r='3' fill='%23b42318'/%3E%3C/svg%3E"
-    />
+    <meta name="theme-color" content="#0d1117" />
+    <link rel="icon" href="icons/lexis.svg" type="image/svg+xml" />
     <!-- The three hosts a lookup talks to. Opening the connection before a
          word is typed takes the DNS lookup and the TLS handshake — a few
          hundred milliseconds on a school network — off the first lookup of
@@ -16,528 +13,596 @@
     <link rel="preconnect" href="https://api.dictionaryapi.dev" crossorigin />
     <link rel="preconnect" href="https://api.datamuse.com" crossorigin />
     <link rel="dns-prefetch" href="https://en.wiktionary.org" />
-    <!-- The two faces every screen starts in. The stylesheet only asks for
-         them once it has been parsed and something needs a glyph, which is a
-         paint in the fallback and a reflow of the whole app one file later;
-         `font-display: swap` makes that reflow visible rather than hidden.
-         Latin only: a preload bypasses `unicode-range`, so preloading the
-         accented subsets would download them for every English bank. -->
+    <!-- The one face every screen starts in. The stylesheet only asks for it
+         once it has been parsed and something needs a glyph, which is a paint
+         in the fallback and a reflow of the whole app one file later. -->
     <link
       rel="preload"
-      href="fonts/web/charis-sil-400-latin.woff2"
+      href="fonts/web/outfit-latin.woff2"
       as="font"
       type="font/woff2"
       crossorigin
     />
-    <link
-      rel="preload"
-      href="fonts/web/inter-latin.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
+    <!-- The shared parts first, then the frame, then the layout of the views. -->
+    <link rel="stylesheet" href="pixel-ui.css" />
+    <link rel="stylesheet" href="shell.css" />
     <link rel="stylesheet" href="styles.css" />
+    <!-- Not a module: it sets the color theme before the first paint. -->
+    <script src="theme.js"></script>
     <script type="module" src="main.js" defer></script>
   </head>
-  <body>
+  <body class="pixel-ui">
     <!-- gate: web only, shown until the password unlocks the vault -->
     <div id="gate" class="gate" hidden>
-      <div class="gate-card">
-        <h1 class="wordmark gate-mark">lexis<span class="stop">.</span></h1>
-
+      <div class="gate-card px-box">
         <!-- returning visit -->
         <form id="gate-unlock" class="gate-form" hidden autocomplete="off">
-          <p class="gate-lede">Enter your password to unlock this device.</p>
-          <input
-            id="unlock-password"
-            type="password"
-            placeholder="password"
-            autocomplete="current-password"
-            aria-label="Password"
-          />
-          <button class="button-primary" type="submit">unlock</button>
-          <p id="unlock-error" class="gate-error" hidden></p>
-          <button id="gate-reset" class="link-quiet" type="button">
-            use a different account on this device
-          </button>
+          <div class="gate-head">
+            <img src="icons/lexis.svg" alt="" />
+            <h1>Unlock lexis</h1>
+          </div>
+          <label class="gate-field">
+            <span>Password</span>
+            <input
+              id="unlock-password"
+              class="px-field"
+              type="password"
+              autocomplete="current-password"
+            />
+          </label>
+          <p id="unlock-error" class="gate-error" role="alert" hidden></p>
+          <div class="gate-actions">
+            <button id="gate-reset" class="px-button danger" type="button" aria-describedby="gate-reset-note">Use another account</button>
+            <button class="px-button primary" type="submit">Unlock</button>
+          </div>
+          <p id="gate-reset-note" class="gate-note">Another account erases the bank, the keys and the settings kept in this browser. The copy on GitHub stays.</p>
         </form>
 
         <!-- first visit -->
         <form id="gate-setup" class="gate-form" hidden autocomplete="off">
-          <p class="gate-lede">
-            lexis keeps your bank in a private GitHub repository, encrypted with your
-            password before it leaves this device.
-          </p>
-
-          <label class="field">
-            <span>GitHub owner</span>
-            <input id="setup-owner" type="text" placeholder="your-username" spellcheck="false" />
-          </label>
-          <label class="field">
-            <span>private repository</span>
-            <input id="setup-repo" type="text" placeholder="lexis-data" spellcheck="false" />
-          </label>
-          <label class="field">
-            <span>file path</span>
-            <input id="setup-path" type="text" value="bank.lexis.json" spellcheck="false" />
-          </label>
-          <label class="field">
-            <span>fine-grained token</span>
-            <input
-              id="setup-token"
-              type="password"
-              placeholder="github_pat_…"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <small>Needs only <em>Contents: Read and write</em> on that one repository.</small>
-          </label>
-          <label class="field">
-            <span>password</span>
-            <input
-              id="setup-password"
-              type="password"
-              placeholder="at least 8 characters"
-              autocomplete="new-password"
-            />
-            <small>
-              Encrypts your token and everything synced. Use the same password on every
-              device. It cannot be reset — nothing can decrypt without it.
-            </small>
-          </label>
-
-          <button class="button-primary" type="submit">connect</button>
-          <p id="setup-error" class="gate-error" hidden></p>
-        </form>
-
-        <p class="gate-foot">
-          This page is public — GitHub Pages cannot serve a private site for free. Your
-          <em>data</em> is private: it is encrypted here, with your password, before it is
-          stored. Reading this page's source reveals nothing about your bank.
-        </p>
-      </div>
-    </div>
-
-    <nav class="rail">
-      <h1 class="wordmark">lexis<span class="stop">.</span></h1>
-      <div class="rail-links">
-        <button class="rail-link active" data-view="bank">bank<span class="rail-count" id="count-bank"></span></button>
-        <button class="rail-link" data-view="today">today<span class="rail-count" id="count-today"></span></button>
-        <button class="rail-link" data-view="review">review<span class="rail-count" id="count-review"></span></button>
-        <button class="rail-link" data-view="essay">essay</button>
-        <button class="rail-link" data-view="sync">sync</button>
-        <button class="rail-link" data-view="settings">settings</button>
-        <button class="rail-link" id="rail-lookup" title="shortcut: /">lookup<span class="rail-hint">/</span></button>
-      </div>
-      <button id="sync-line" class="sync-line" hidden></button>
-      <button id="update-line" class="update-line" hidden></button>
-      <button id="rail-about" class="rail-about" type="button" aria-haspopup="dialog">
-        about
-      </button>
-    </nav>
-
-    <main>
-      <!-- bank -->
-      <section id="view-bank" class="view active">
-        <div id="bank-tools" class="bank-tools" hidden>
-          <p class="guide-words" id="guide-words" hidden></p>
-          <label class="bank-sort">
-            <span>sort by</span>
-            <select id="bank-sort" aria-label="Sort bank" aria-describedby="bank-ai-note"></select>
-          </label>
-          <button id="bank-export" class="link-quiet" type="button" aria-haspopup="dialog">export PDF</button>
-        </div>
-        <div class="bank-ai-tools" id="bank-ai-tools" hidden>
-          <p id="bank-ai-note" class="hint">AI links words by meaning using your OpenAI or OpenRouter key. Sends words, definitions and synonyms. Embeddings are billed by your provider. OpenRouter keys limited to free models use your chat model instead.</p>
-          <button id="bank-ai-refresh" class="link-quiet" type="button">refresh AI order</button>
-        </div>
-        <div class="bank-order-feedback">
-          <p id="bank-order-status" class="add-status" role="status" hidden></p>
-          <button id="bank-sort-cancel" class="link-quiet" type="button" hidden>cancel sorting</button>
-        </div>
-        <details class="word-upgrades">
-          <summary>find a stronger word</summary>
-          <p id="upgrade-help" class="hint">Start with a simple word to find formal alternatives for your essay. Meanings can differ; check the definition before choosing. Uses Datamuse, without an AI key.</p>
-          <form id="upgrade-form" class="upgrade-form" autocomplete="off">
-            <input id="upgrade-input" type="text" placeholder="a simple word, e.g. good" spellcheck="false" aria-label="Word to improve" aria-describedby="upgrade-help" />
-            <button id="upgrade-find" class="button-primary" type="submit">suggest words</button>
-          </form>
-          <p id="upgrade-status" class="add-status" role="status" hidden></p>
-          <ul id="upgrade-results" class="upgrade-results" aria-label="Suggested alternatives"></ul>
-        </details>
-        <form id="add-form" class="add-form" autocomplete="off">
-          <input id="add-input" type="text" placeholder="add words, e.g. deontic modality" spellcheck="false" aria-label="Add one or more words" />
-        </form>
-        <p id="add-status" class="add-status" role="status" hidden></p>
-        <div id="bank-search-tools" class="bank-search-tools" hidden>
-          <label for="bank-search">search bank</label>
-          <div class="bank-search-row">
-            <input id="bank-search" type="search" placeholder="words starting with…" autocomplete="off" spellcheck="false" aria-controls="word-list" aria-describedby="bank-search-status" />
-            <button id="bank-search-clear" class="link-quiet" type="button" hidden>clear search</button>
-          </div>
-          <p id="bank-search-status" class="add-status" role="status" hidden></p>
-        </div>
-        <div id="word-list" class="word-list"></div>
-        <p id="bank-empty" class="empty" hidden>
-          No words yet. Add one or more above — lexis fetches each dictionary definition and suggests
-          essay-ready synonyms.
-        </p>
-      </section>
-
-      <!-- today -->
-      <section id="view-today" class="view">
-        <header class="view-head">
-          <div class="today-heading">
-            <p class="eyebrow" id="today-date"></p>
-            <button id="today-refresh" class="link-quiet" type="button">refresh list</button>
-          </div>
-          <p class="lede" id="today-lede"></p>
-        </header>
-        <div id="today-list" class="today-list"></div>
-        <div id="today-more-wrap" class="essay-actions" hidden>
-          <button id="today-more" class="button-primary" type="button">another batch</button>
-        </div>
-        <p id="today-empty" class="empty" hidden>
-          Nothing to practise today. Add words to your bank first.
-        </p>
-      </section>
-
-      <!-- review -->
-      <section id="view-review" class="view">
-        <div id="review-area"></div>
-      </section>
-
-      <!-- essay -->
-      <section id="view-essay" class="view">
-        <header class="view-head">
-          <p class="eyebrow">essay check</p>
-          <p class="lede">
-            Paste a draft, or open a .txt file. lexis reads it on this device and reports which
-            bank words you used and how. Log a checked draft to add every match to each word’s
-            essay-use total.
-          </p>
-        </header>
-        <textarea id="essay-text" spellcheck="false" placeholder="Paste your essay here…"></textarea>
-        <div class="essay-actions">
-          <label class="file-label">
-            open a file<input type="file" id="essay-file" accept=".txt,.md,text/plain" hidden />
-          </label>
-          <span class="essay-count" id="essay-count"></span>
-          <button id="essay-check" class="button-primary" type="button">check essay</button>
-          <button id="essay-ai-review" class="button-ai" type="button" hidden>ai feedback</button>
-        </div>
-        <div id="essay-report"></div>
-        <div id="ai-review-output" aria-live="polite"></div>
-      </section>
-
-      <!-- sync -->
-      <section id="view-sync" class="view">
-        <header class="view-head">
-          <p class="eyebrow">sync</p>
-          <p class="lede" id="sync-lede"></p>
-        </header>
-
-        <!-- connected -->
-        <div id="sync-connected" hidden>
-          <dl class="sync-facts">
-            <div><dt>repository</dt><dd id="sync-repo"></dd></div>
-            <div><dt>file</dt><dd id="sync-path"></dd></div>
-            <div><dt>status</dt><dd id="sync-status">—</dd></div>
-          </dl>
-          <div class="sync-actions">
-            <button id="sync-now" class="button-primary" type="button">sync now</button>
-            <button id="sync-disconnect" class="link-quiet" type="button">disconnect this device</button>
-          </div>
-          <p class="sync-note">
-            Your bank is encrypted with your password before it is written to GitHub. The
-            repository holds ciphertext; GitHub never has the key.
-          </p>
-
-          <!-- the Syncthing mirror: desktop only, since a browser has no filesystem -->
-          <section id="mirror" class="sync-block" hidden>
-            <h2 class="sync-heading">local backup</h2>
-            <p class="sync-blurb" id="mirror-lede"></p>
-
-            <dl class="sync-facts" id="mirror-facts" hidden>
-              <div><dt>folder</dt><dd id="mirror-path"></dd></div>
-              <div><dt>this device</dt><dd id="mirror-file"></dd></div>
-              <div><dt>other devices</dt><dd id="mirror-peers">—</dd></div>
-            </dl>
-
-            <form id="mirror-form" class="gate-form sync-form" autocomplete="off">
-              <label class="field" id="mirror-path-field">
-                <span>folder</span>
-                <input
-                  id="mirror-root"
-                  type="text"
-                  placeholder="~/Documents/Crossing"
-                  spellcheck="false"
-                  aria-label="Syncthing folder"
-                />
-                <small>
-                  Any folder your other machine also sees. lexis writes one encrypted file per
-                  device into a <em>lexis</em> subfolder and reads the others.
-                </small>
-              </label>
-              <p class="field-note" id="mirror-pick-note" hidden>
-                Your browser will ask which folder to use. Choose the one Syncthing carries —
-                lexis writes one encrypted file per device into a <em>lexis</em> subfolder
-                inside it, and reads the others.
-              </p>
-              <button class="button-primary" id="mirror-submit" type="submit">use this folder</button>
-              <p id="mirror-error" class="gate-error" hidden></p>
-            </form>
-
-            <div class="sync-actions" id="mirror-reconnect-row" hidden>
-              <button id="mirror-reconnect" class="button-primary" type="button">
-                reconnect the folder
-              </button>
-              <button id="mirror-off-dormant" class="link-quiet" type="button">forget it</button>
+          <div class="gate-head">
+            <img src="icons/lexis.svg" alt="" />
+            <div>
+              <h1>Set up lexis</h1>
+              <p>Your bank is kept in a private GitHub repository, encrypted before it leaves this device.</p>
             </div>
-
-            <div class="sync-actions" id="mirror-actions" hidden>
-              <button id="mirror-off" class="link-quiet" type="button">
-                stop backing up to this folder
-              </button>
-            </div>
-
-            <ul id="mirror-notes" class="sync-warnings" hidden></ul>
-          </section>
-
-          <!-- the same envelope, carried by hand -->
-          <section id="backup-manual" class="sync-block" hidden>
-            <h2 class="sync-heading">by hand</h2>
-            <p class="sync-blurb" id="backup-lede"></p>
-            <div class="sync-actions">
-              <button id="backup-export" class="link-quiet" type="button">save a backup file</button>
-              <label class="link-quiet file-label" for="backup-import">open backup files…</label>
+          </div>
+          <div class="gate-fields">
+            <label class="gate-field">
+              <span>GitHub owner</span>
+              <input id="setup-owner" class="px-field" type="text" placeholder="your-username" spellcheck="false" />
+            </label>
+            <label class="gate-field">
+              <span>Private repository</span>
+              <input id="setup-repo" class="px-field" type="text" placeholder="lexis-data" spellcheck="false" />
+            </label>
+            <label class="gate-field">
+              <span>File path</span>
+              <input id="setup-path" class="px-field" type="text" value="bank.lexis.json" spellcheck="false" />
+            </label>
+            <label class="gate-field">
+              <span>Fine-grained token</span>
               <input
-                id="backup-import"
-                type="file"
-                accept=".json,application/json"
-                multiple
-                hidden
-              />
-            </div>
-            <p id="backup-status" class="sync-note" hidden></p>
-          </section>
-
-          <!-- what the merge had to choose between -->
-          <section id="conflicts" class="sync-block" hidden>
-            <h2 class="sync-heading">conflicts</h2>
-            <p class="sync-blurb">
-              Two copies of these words disagreed and lexis had to keep one. Nothing was
-              deleted without being noted here — the other copy is still available.
-            </p>
-            <ul id="conflict-list" class="conflict-list"></ul>
-            <p id="conflicts-status" class="add-status" role="status" hidden></p>
-            <div class="sync-actions">
-              <button id="conflicts-ai" class="button-ai" type="button" hidden>resolve with ai</button>
-              <button id="conflicts-clear" class="link-quiet" type="button">clear this list</button>
-            </div>
-            <small id="conflicts-ai-note" class="field-note" hidden>
-              Resolving with AI sends both copies of each word listed here — the
-              definitions, the synonyms, and how far each one's practice has got —
-              to your AI provider. Your review dates and essay history stay on this device.
-              Every verdict is applied as an ordinary edit you can undo.
-            </small>
-          </section>
-        </div>
-
-        <!-- not connected (desktop, or web after disconnect) -->
-        <form id="sync-setup" class="gate-form sync-form" hidden autocomplete="off">
-          <label class="field">
-            <span>GitHub owner</span>
-            <input id="ds-owner" type="text" placeholder="your-username" spellcheck="false" />
-          </label>
-          <label class="field">
-            <span>private repository</span>
-            <input id="ds-repo" type="text" placeholder="lexis-data" spellcheck="false" />
-          </label>
-          <label class="field">
-            <span>file path</span>
-            <input id="ds-path" type="text" value="bank.lexis.json" spellcheck="false" />
-          </label>
-          <label class="field">
-            <span>fine-grained token</span>
-            <input id="ds-token" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" />
-            <small>Needs only <em>Contents: Read and write</em> on that one repository.</small>
-          </label>
-          <label class="field">
-            <span>password</span>
-            <input id="ds-password" type="password" placeholder="at least 8 characters" autocomplete="new-password" />
-            <small>Must match the password you use on your other devices.</small>
-          </label>
-          <button class="button-primary" type="submit">connect</button>
-          <p id="ds-error" class="gate-error" hidden></p>
-        </form>
-      </section>
-
-      <!-- settings -->
-      <section id="view-settings" class="view">
-        <header class="view-head">
-          <p class="eyebrow">settings</p>
-          <p class="lede">
-            Choose how many words appear in each daily batch. After you finish one batch,
-            Today can give you another without resetting anything you already practised.
-          </p>
-        </header>
-        <form id="settings-form" class="gate-form sync-form" autocomplete="off">
-          <label class="field">
-            <span>words per daily batch</span>
-            <input
-              id="settings-daily-target"
-              type="number"
-              min="1"
-              max="100"
-              step="1"
-              inputmode="numeric"
-              aria-label="Words per daily batch"
-            />
-            <small>
-              Defaults to 10. Increasing it tops up today. Decreasing it applies on the next
-              refreshed list, extra batch, or new day.
-            </small>
-          </label>
-          <button class="button-primary" type="submit">save settings</button>
-          <p id="settings-status" class="add-status" role="status" hidden></p>
-        </form>
-
-        <!-- ai assist: a personal API key unlocks the writing features -->
-        <section class="ai-block">
-          <h2 class="sync-heading">ai assist</h2>
-          <form id="ai-settings-form" class="gate-form sync-form" autocomplete="off">
-            <label class="field">
-              <span>OpenAI or OpenRouter API key</span>
-              <input
-                id="ai-key"
+                id="setup-token"
+                class="px-field"
                 type="password"
-                placeholder="sk-proj-… or sk-or-v1-…"
+                placeholder="github_pat_…"
                 autocomplete="off"
                 spellcheck="false"
-                aria-label="OpenAI or OpenRouter API key"
+                aria-describedby="setup-token-note"
               />
-              <small id="ai-key-note">
-                From <em>platform.openai.com/api-keys</em> or <em>openrouter.ai/keys</em>.
-                Stored encrypted on this device, never synced, and sent only to its provider.
-              </small>
-              <small id="ai-provider-note">OpenAI and OpenRouter keys are detected automatically.</small>
-              <small class="ai-data-note">
-                What you ask about goes with it. <em>ai feedback</em> sends the whole
-                draft and your bank's headwords; <em>example sentences</em> sends the
-                word plus the opening of whatever draft is in the essay view;
-                <em>passages to type</em> sends your bank's headwords and a length,
-                and never anything you have typed; <em>similar words</em> and
-                <em>vs</em> send the words alone. <em>Related meanings</em> sends
-                headwords, dictionary senses and synonyms to compare meanings,
-                using an embedding model independently of the chat model below —
-                and, where the key cannot buy one, sending the same text to the
-                chat model instead to be grouped by theme.
-                Two more happen inside an ordinary add, with no button pressed:
-                when no dictionary has a word you typed, that word alone is sent
-                to ask what you meant; and when an entry only names another word,
-                the word, that entry, and the dictionary's entry for the root are
-                sent so the definition can be written out.
-                With an OpenRouter key, OpenRouter forwards that text to whichever provider serves the model,
-                which is why <em>strict privacy</em> below is on by default. Your
-                account's own settings at <em>openrouter.ai/settings/privacy</em>
-                still apply on top.
-              </small>
+              <small id="setup-token-note">Give it <b>Contents: Read and write</b> on that one repository, and nothing else.</small>
             </label>
-            <label class="field">
-              <span>model</span>
+            <label class="gate-field">
+              <span>Password</span>
               <input
-                id="ai-model"
-                type="text"
-                placeholder="openrouter/auto, anthropic/claude…, or paste a chat URL"
-                spellcheck="false"
-                list="ai-model-list"
-                aria-label="Model"
+                id="setup-password"
+                class="px-field"
+                type="password"
+                placeholder="At least 8 characters"
+                autocomplete="new-password"
+                aria-describedby="setup-password-note"
               />
-              <datalist id="ai-model-list"></datalist>
-              <small id="ai-model-note">
-                Any chat model OpenRouter offers. Leave blank for
-                <em>openrouter/auto</em>, which picks a good one per request.
-              </small>
+              <small id="setup-password-note">Use the same one on every device. It can’t be reset, and nothing opens without it.</small>
             </label>
-            <div class="field" id="ai-router-privacy">
-              <label class="check-line">
-                <input id="ai-strict-privacy" type="checkbox" checked />
-                <span>strict privacy</span>
-              </label>
-              <small>
-                Send only to providers that neither train on your text nor keep it.
-                Your draft is your own unpublished work, so this is on by default.
-                Some models — free ones especially — have no provider that
-                qualifies; those say so rather than sending it anyway.
-              </small>
-            </div>
-            <p class="hint" id="ai-openai-privacy" hidden>
-              OpenAI requests go directly to OpenAI. Chat storage is disabled.
-              API data is not used for training by default; abuse monitoring logs may
-              be retained for up to 30 days. Zero data retention requires an eligible
-              OpenAI account configuration; the OpenRouter privacy switch does not apply.
-              See <em>developers.openai.com/api/docs/guides/your-data</em>.
-            </p>
-            <div class="form-actions">
-              <button class="button-primary" type="submit" id="ai-save">save</button>
-              <button class="link-quiet" type="button" id="ai-remove" hidden>remove key</button>
-            </div>
-            <p id="ai-status" class="add-status" role="status" hidden></p>
-          </form>
-          <dl class="sync-facts" id="ai-facts" hidden>
-            <div><dt>key</dt><dd id="ai-key-label"></dd></div>
-            <div><dt>spent</dt><dd id="ai-key-spent" aria-live="polite"></dd></div>
-            <div><dt>this session</dt><dd id="ai-session-usage"></dd></div>
-          </dl>
-          <p class="form-actions" id="ai-facts-actions" hidden>
-            <button class="link-quiet" type="button" id="ai-refresh">refresh balance</button>
-          </p>
-        </section>
-      </section>
-    </main>
+          </div>
+          <p id="setup-error" class="gate-error" role="alert" hidden></p>
+          <div class="gate-actions">
+            <button class="px-button primary" type="submit">Connect</button>
+          </div>
+        </form>
+      </div>
+      <p class="gate-foot">
+        This page is public, because GitHub Pages can’t serve a private site for free. Your
+        data isn’t: it is encrypted here, with your password, before it is stored.
+      </p>
+    </div>
 
-    <dialog id="export-dialog" class="about-dialog export-dialog" aria-labelledby="export-title" aria-describedby="export-description">
-      <h2 id="export-title">export word bank</h2>
-      <p id="export-description">Every saved meaning, definition, example, synonym, source and study detail. White A4 pages, dark text, and a little colour for the words.</p>
-      <p id="export-count" class="hint"></p>
-      <label class="export-order-label" for="export-order">order</label>
-      <select id="export-order"></select>
-      <p id="export-ai-note" class="hint" hidden>AI links related meanings using your OpenAI or OpenRouter key. Sends words, definitions and synonyms. Embeddings are billed by your provider. OpenRouter keys limited to free models use your chat model instead. An unchanged order is reused for this session. Add a key in settings → ai assist.</p>
-      <p id="export-status" class="add-status" role="status" hidden></p>
-      <div class="export-actions">
-        <button id="export-close" class="link-quiet" type="button">cancel</button>
-        <button id="export-save" class="button-primary" type="button">save PDF</button>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <div id="nav-switcher" class="nav-switcher">
+            <button
+              id="nav-trigger"
+              class="nav-trigger px-name"
+              type="button"
+              aria-haspopup="menu"
+              aria-controls="nav-menu"
+              aria-expanded="false"
+            >
+              <img src="icons/lexis.svg" class="app-logo" alt="" />
+              <h1>Lexis</h1>
+              <span id="nav-alert" class="px-alert" role="img" aria-label="Reviews are waiting" hidden></span>
+              <span class="nav-chevron" aria-hidden="true"></span>
+            </button>
+            <div id="nav-menu" class="nav-menu px-places" role="menu" aria-label="Places" hidden></div>
+          </div>
+        </div>
+
+        <!-- Type and stats install their own links, beside the views they belong with. -->
+        <nav class="sidebar-nav" aria-label="Places">
+          <button class="px-nav" data-view="bank" aria-current="true"><img src="icons/bank.svg" alt="" /><span>Bank</span><span class="nav-count" id="count-bank"></span></button>
+          <button class="px-nav" data-view="today"><img src="icons/today.svg" alt="" /><span>Today</span><span class="nav-count" id="count-today"></span></button>
+          <button class="px-nav" data-view="review"><img src="icons/review.svg" alt="" /><span>Review</span><span id="review-alert" class="px-alert" role="img" aria-label="Reviews are waiting" hidden></span><span class="nav-count" id="count-review"></span></button>
+          <button class="px-nav" data-view="essay"><img src="icons/essay.svg" alt="" /><span>Essay check</span></button>
+          <button class="px-nav" data-view="sync"><img src="icons/sync.svg" alt="" /><span>Sync</span></button>
+          <button class="px-nav" data-view="settings"><img src="icons/settings.svg" alt="" /><span>Settings</span></button>
+        </nav>
+
+        <div class="sidebar-actions">
+          <button id="sync-line" type="button" hidden></button>
+          <button id="update-line" class="px-button" type="button" data-help="Install the new version and open lexis again.|Your draft and unsynced words are saved first." data-icon="lexis" hidden></button>
+          <button
+            id="rail-lookup"
+            class="px-button"
+            type="button"
+          >Look up a word<kbd class="px-field" aria-hidden="true">/</kbd></button>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <!-- bank -->
+        <section id="view-bank" class="view active" aria-labelledby="bank-title">
+          <header class="top-bar">
+            <h2 id="bank-title" class="page-title">Bank</h2>
+            <p class="page-note whole" data-tools="bank-words"><span id="guide-words" hidden></span></p>
+            <div class="top-tools" data-tools="bank-words">
+              <div id="bank-tools" class="top-tools" hidden>
+                <select id="bank-sort" class="px-field" aria-label="Sort bank" aria-describedby="bank-ai-note"></select>
+              </div>
+              <div id="bank-search-tools" class="search-container px-field" hidden>
+                <svg width="18" height="18" viewBox="0 0 9 9" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M2 0h3v1H2zM1 1h1v1H1zM5 1h1v1H5zM0 2h1v3H0zM6 2h1v3H6zM1 5h1v1H1zM5 5h1v1H5zM2 6h3v1H2zM6 6h1v1H6zM7 7h1v1H7zM8 8h1v1H8z" /></svg>
+                <input id="bank-search" type="search" placeholder="Search bank" aria-label="Search bank" autocomplete="off" spellcheck="false" aria-controls="word-list" />
+                <button id="bank-search-clear" type="button" aria-label="Clear search" hidden>×</button>
+              </div>
+              <button id="bank-export" class="px-button jagged" type="button" aria-haspopup="dialog">Export PDF</button>
+            </div>
+          </header>
+          <nav class="page-tabs" aria-label="Bank sections">
+            <button class="px-tab" data-panel="bank-words" aria-current="true" type="button">Your words</button>
+            <button class="px-tab" data-panel="bank-upgrades" type="button">Stronger words</button>
+            <span class="tab-tools">
+              <span id="bank-ai-tools" hidden><button id="bank-ai-refresh" class="px-button" type="button" data-help="Compare every word again.|Sends words, definitions and synonyms to your provider, which bills for it." data-icon="ai">Refresh AI order</button></span>
+              <button id="bank-sort-cancel" class="px-button" type="button" hidden>Cancel sorting</button>
+            </span>
+          </nav>
+          <p id="bank-ai-note" class="sr-only">Related meanings links words by meaning using your OpenAI or OpenRouter key. It sends words, definitions and synonyms. Embeddings are billed by your provider. OpenRouter keys limited to free models use your chat model instead.</p>
+          <div class="content-scroll">
+            <div id="bank-words" class="page-content panel">
+              <form id="add-form" class="field-line" autocomplete="off">
+                <input id="add-input" class="px-field" type="text" placeholder="Add words, e.g. deontic modality" spellcheck="false" aria-label="Add one or more words" />
+                <button id="add-submit" class="px-button primary" type="submit">Add</button>
+              </form>
+              <div id="word-list" class="word-list"></div>
+              <div id="bank-empty" class="empty-state" hidden>
+                <img src="icons/bank.svg" alt="" />
+                <h3>No words yet</h3>
+                <p>Type one above. Its definition and a few synonyms for essays are found for you.</p>
+              </div>
+            </div>
+            <div id="bank-upgrades" class="page-content panel" hidden>
+              <form id="upgrade-form" class="field-line" autocomplete="off">
+                <input id="upgrade-input" class="px-field" type="text" placeholder="A simple word, e.g. good" spellcheck="false" aria-label="Word to improve" />
+                <button id="upgrade-find" class="px-button primary" type="submit">Suggest words</button>
+              </form>
+              <ul id="upgrade-results" class="tiles" aria-label="Suggested alternatives"></ul>
+            </div>
+          </div>
+          <p id="add-status" class="notice" hidden></p>
+          <p id="bank-order-status" class="notice" hidden></p>
+          <p id="bank-search-status" class="notice" hidden></p>
+          <p id="upgrade-status" class="notice" hidden></p>
+        </section>
+
+        <!-- today -->
+        <section id="view-today" class="view" aria-labelledby="today-title">
+          <header class="top-bar">
+            <h2 id="today-title" class="page-title">Today</h2>
+            <p class="page-note" id="today-date"></p>
+            <div class="top-tools">
+              <button id="today-refresh" class="px-button jagged" type="button">Refresh list</button>
+            </div>
+          </header>
+          <div class="content-scroll">
+            <div class="page-content">
+              <div id="today-progress" class="progress-line" hidden>
+                <span id="today-count"></span><i class="px-meter"></i>
+              </div>
+              <div id="today-list"></div>
+              <div id="today-empty" class="empty-state" hidden>
+                <img src="icons/today.svg" alt="" />
+                <h3>Nothing to practise today</h3>
+                <p>Add words to your bank first.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- review -->
+        <section id="view-review" class="view" aria-labelledby="review-title">
+          <header class="top-bar">
+            <h2 id="review-title" class="page-title">Review</h2>
+            <p class="page-note"></p>
+            <div id="review-progress" class="progress-line" hidden>
+              <i class="px-meter"></i><span id="review-count"></span>
+            </div>
+          </header>
+          <div class="content-scroll">
+            <div id="review-area" class="page-content"></div>
+          </div>
+        </section>
+
+        <!-- essay -->
+        <section id="view-essay" class="view" aria-labelledby="essay-title">
+          <header class="top-bar">
+            <h2 id="essay-title" class="page-title">Essay check</h2>
+            <p class="page-note" id="essay-count"></p>
+            <div class="top-tools">
+              <button id="essay-open" class="px-button" type="button">Open a file</button>
+              <input type="file" id="essay-file" accept=".txt,.md,text/plain" hidden />
+              <button id="essay-ai-review" class="px-button" type="button" data-help="Ask AI what works and what would lift the draft most.|Sends the whole draft and the words in your bank to your AI provider." data-icon="ai" hidden>AI feedback</button>
+              <button id="essay-check" class="px-button primary" type="button">Check essay</button>
+            </div>
+          </header>
+          <nav id="essay-tabs" class="page-tabs" aria-label="Essay sections" hidden>
+            <button class="px-tab" data-panel="essay-draft" aria-current="true" type="button">Draft</button>
+            <button class="px-tab" data-panel="essay-report" type="button" hidden>Word report</button>
+            <button class="px-tab" data-panel="ai-review-output" type="button" hidden>AI feedback</button>
+          </nav>
+          <div class="content-scroll">
+            <div id="essay-draft" class="page-content panel essay-draft">
+              <textarea id="essay-text" class="px-field" spellcheck="false" placeholder="Paste your essay here" aria-label="Your draft"></textarea>
+            </div>
+            <div id="essay-report" class="page-content panel" hidden></div>
+            <div id="ai-review-output" class="page-content panel" aria-live="polite" hidden></div>
+          </div>
+          <p id="essay-status" class="notice" hidden></p>
+        </section>
+
+        <!-- sync -->
+        <section id="view-sync" class="view" aria-labelledby="sync-title">
+          <header class="top-bar">
+            <h2 id="sync-title" class="page-title">Sync</h2>
+            <p class="page-note"></p>
+            <div class="top-tools">
+              <button id="sync-now" class="px-button primary" type="button" hidden>Sync now</button>
+              <button id="sync-connect" class="px-button primary" type="submit" form="sync-setup" hidden>Connect</button>
+            </div>
+          </header>
+          <nav id="sync-tabs" class="page-tabs" aria-label="Sync sections" hidden>
+            <button class="px-tab" data-panel="sync-github" aria-current="true" type="button">GitHub</button>
+            <button class="px-tab" data-panel="sync-backups" type="button">Backups</button>
+            <button class="px-tab" data-panel="conflicts" id="conflicts-tab" type="button" hidden>Conflicts</button>
+          </nav>
+          <div class="content-scroll">
+            <!-- connected -->
+            <div id="sync-connected" hidden>
+              <div id="sync-github" class="page-content panel">
+                <div class="px-row">
+                  <div class="info"><button class="px-name" type="button">Repository</button></div>
+                  <span class="value readable" id="sync-repo"></span>
+                </div>
+                <div class="px-row">
+                  <div class="info"><button class="px-name" type="button">File</button></div>
+                  <span class="value readable" id="sync-path"></span>
+                </div>
+                <div class="px-row">
+                  <div class="info"><button class="px-name" type="button">Status</button></div>
+                  <span class="value" id="sync-status">—</span>
+                </div>
+                <h4 class="px-heading row-heading">This device</h4>
+                <div class="px-row" data-help="Forget the token and password on this device.|Your bank stays in the repository and on your other devices.">
+                  <div class="info"><button class="px-name" type="button">Stop syncing here</button></div>
+                  <div class="control"><button id="sync-disconnect" class="px-button danger" type="button">Disconnect</button></div>
+                </div>
+              </div>
+
+              <div id="sync-backups" class="page-content panel" hidden>
+                <!-- the Syncthing mirror: desktop, and browsers that hand out folders -->
+                <section id="mirror" hidden>
+                  <h4 class="px-heading row-heading">Backup folder</h4>
+                  <div id="mirror-facts" hidden>
+                    <div class="px-row">
+                      <div class="info"><button class="px-name" type="button">Folder</button></div>
+                      <span class="value readable" id="mirror-path"></span>
+                    </div>
+                    <div class="px-row">
+                      <div class="info"><button class="px-name" type="button">This device</button></div>
+                      <span class="value readable" id="mirror-file"></span>
+                    </div>
+                    <div class="px-row">
+                      <div class="info"><button class="px-name" type="button">Other devices</button></div>
+                      <span class="value" id="mirror-peers">—</span>
+                    </div>
+                  </div>
+
+                  <form id="mirror-form" autocomplete="off">
+                    <div class="px-row" id="mirror-choose" data-icon="folder">
+                      <div class="info"><button class="px-name" type="button">Folder</button><span class="muted" id="mirror-pick-note" hidden>Not chosen</span></div>
+                      <div class="control wide">
+                        <span id="mirror-path-field"><input id="mirror-root" class="px-field" type="text" placeholder="~/Documents/Crossing" spellcheck="false" aria-label="Backup folder" /></span>
+                        <button class="px-button" id="mirror-submit" type="submit">Use this folder</button>
+                      </div>
+                    </div>
+                  </form>
+
+                  <div class="px-row" id="mirror-reconnect-row" data-help="This browser needs your permission again before it can use the folder." data-icon="folder" hidden>
+                    <div class="info"><button class="px-name" type="button">Folder paused</button></div>
+                    <div class="control">
+                      <button id="mirror-off-dormant" class="px-button danger" type="button">Forget it</button>
+                      <button id="mirror-reconnect" class="px-button" type="button">Reconnect</button>
+                    </div>
+                  </div>
+
+                  <div class="px-row" id="mirror-actions" data-help="Stop writing to this folder and remove this device’s file from it." data-icon="folder" hidden>
+                    <div class="info"><button class="px-name" type="button">Stop using the folder</button></div>
+                    <div class="control"><button id="mirror-off" class="px-button danger" type="button">Stop</button></div>
+                  </div>
+
+                  <ul id="mirror-notes" class="notes" hidden></ul>
+                </section>
+
+                <!-- the same envelope, carried by hand -->
+                <section id="backup-manual" hidden>
+                  <h4 class="px-heading row-heading">By hand</h4>
+                  <div class="px-row" id="backup-export-row" data-icon="export">
+                    <div class="info"><button class="px-name" type="button">Save a backup file</button></div>
+                    <div class="control"><button id="backup-export" class="px-button" type="button">Save file</button></div>
+                  </div>
+                  <div class="px-row" data-help="Merge backup files from another machine into this bank.|You can open several at once." data-icon="folder">
+                    <div class="info"><button class="px-name" type="button">Open backup files</button></div>
+                    <div class="control">
+                      <button id="backup-open" class="px-button" type="button">Open files</button>
+                      <input id="backup-import" type="file" accept=".json,application/json" multiple hidden />
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <!-- what the merge had to choose between -->
+              <div id="conflicts" class="page-content panel" hidden>
+                <ul id="conflict-list" class="conflict-list"></ul>
+                <div class="after-list">
+                  <button id="conflicts-clear" class="px-button" type="button" data-help="Keep every choice and empty this list." data-icon="conflict">Clear list</button>
+                  <button id="conflicts-ai" class="px-button" type="button" data-help="Let AI read both copies of each word and choose one. You can undo any choice.|Sends the definitions, the synonyms and how far each copy’s practice has got. Review dates and essays stay here." data-icon="ai" hidden>Resolve with AI</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- not connected (desktop, or web after disconnect) -->
+            <form id="sync-setup" class="page-content" hidden autocomplete="off">
+              <h4 class="px-heading row-heading">Repository</h4>
+              <div class="px-row">
+                <div class="info"><button class="px-name" type="button">GitHub owner</button></div>
+                <div class="control"><input id="ds-owner" class="px-field" type="text" placeholder="your-username" spellcheck="false" aria-label="GitHub owner" /></div>
+              </div>
+              <div class="px-row" data-help="A private repository for your bank. It can be empty.">
+                <div class="info"><button class="px-name" type="button">Private repository</button></div>
+                <div class="control"><input id="ds-repo" class="px-field" type="text" placeholder="lexis-data" spellcheck="false" aria-label="Private repository" /></div>
+              </div>
+              <div class="px-row">
+                <div class="info"><button class="px-name" type="button">File path</button></div>
+                <div class="control"><input id="ds-path" class="px-field" type="text" value="bank.lexis.json" spellcheck="false" aria-label="File path" /></div>
+              </div>
+              <h4 class="px-heading row-heading">Access</h4>
+              <div class="px-row" data-help="Give it Contents: Read and write on that one repository, and nothing else." data-icon="key">
+                <div class="info"><button class="px-name" type="button">Fine-grained token</button></div>
+                <div class="control"><input id="ds-token" class="px-field" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" aria-label="Fine-grained token" /></div>
+              </div>
+              <div class="px-row" data-help="Use the same password as on your other devices.|It encrypts everything that is synced, and it can’t be reset." data-icon="shield">
+                <div class="info"><button class="px-name" type="button">Password</button></div>
+                <div class="control"><input id="ds-password" class="px-field" type="password" placeholder="At least 8 characters" autocomplete="new-password" aria-label="Password" /></div>
+              </div>
+            </form>
+          </div>
+          <p id="mirror-error" class="notice error" hidden></p>
+          <p id="backup-status" class="notice" hidden></p>
+          <p id="conflicts-status" class="notice" hidden></p>
+          <p id="ds-error" class="notice error" hidden></p>
+        </section>
+
+        <!-- settings -->
+        <section id="view-settings" class="view" aria-labelledby="settings-title">
+          <header class="top-bar">
+            <h2 id="settings-title" class="page-title">Settings</h2>
+            <p class="page-note"></p>
+            <div class="top-tools" data-tools="settings-general">
+              <button id="settings-save" class="px-button primary" type="submit" form="settings-form" disabled>Save changes</button>
+            </div>
+            <div class="top-tools" data-tools="settings-ai" hidden>
+              <button class="px-button danger" type="button" id="ai-remove" hidden>Remove key</button>
+              <button class="px-button primary" type="submit" id="ai-save" form="ai-settings-form">Save</button>
+            </div>
+          </header>
+          <nav class="page-tabs" aria-label="Settings sections">
+            <button class="px-tab" data-panel="settings-general" aria-current="true" type="button">General</button>
+            <button class="px-tab" data-panel="settings-ai" type="button">AI assist</button>
+          </nav>
+          <div class="content-scroll">
+            <div id="settings-general" class="page-content panel">
+              <h4 class="px-heading row-heading">Look</h4>
+              <div class="px-row" id="theme-row" data-icon="theme">
+                <div class="info"><button class="px-name" type="button">Color theme</button></div>
+                <div class="control">
+                  <div class="px-stepper">
+                    <button class="px-arrow previous" type="button" tabindex="-1" aria-label="Previous color theme"></button>
+                    <select id="settings-theme" aria-label="Color theme" tabindex="-1">
+                      <option value="auto">Match system</option>
+                      <option value="dark">Dark</option>
+                      <option value="light">Light</option>
+                    </select>
+                    <button class="px-arrow next" type="button" tabindex="-1" aria-label="Next color theme"></button>
+                  </div>
+                </div>
+              </div>
+              <form id="settings-form" autocomplete="off" novalidate>
+                <h4 class="px-heading row-heading">Practice</h4>
+                <div class="px-row" id="daily-target-row" data-help="How many words Today gives you at a time.|A larger batch tops up today. A smaller one starts with the next list." data-icon="today">
+                  <div class="info"><button class="px-name" type="button">Words per batch</button></div>
+                  <div class="control">
+                    <input id="settings-daily-target" class="px-field numeric" type="number" min="1" max="100" step="1" inputmode="numeric" aria-label="Words per batch" />
+                  </div>
+                </div>
+              </form>
+              <h4 class="px-heading row-heading">About</h4>
+              <div class="px-row" data-help="What lexis is, and where its definitions come from." data-icon="about">
+                <div class="info"><button class="px-name" type="button">About lexis</button></div>
+                <div class="control"><button id="about-open" class="px-button" type="button" aria-haspopup="dialog">View</button></div>
+              </div>
+            </div>
+
+            <!-- ai assist: a personal API key unlocks the writing features -->
+            <div id="settings-ai" class="page-content panel" hidden>
+              <form id="ai-settings-form" autocomplete="off">
+                <h4 class="px-heading row-heading">Connection</h4>
+                <div class="px-row" id="ai-key-row" data-help="A key from platform.openai.com/api-keys or openrouter.ai/keys.|It is stored encrypted on this device, never synced, and sent only to its provider." data-icon="key">
+                  <div class="info"><button class="px-name" type="button">API key</button><span class="muted" id="ai-key-label" hidden></span></div>
+                  <div class="control long">
+                    <input id="ai-key" class="px-field" type="password" placeholder="sk-proj-… or sk-or-v1-…" autocomplete="off" spellcheck="false" aria-label="OpenAI or OpenRouter API key" />
+                  </div>
+                </div>
+                <div class="px-row" id="ai-provider-row" data-icon="ai">
+                  <div class="info"><button class="px-name" type="button">Provider</button></div>
+                  <span class="value" id="ai-provider-note"></span>
+                </div>
+                <div class="px-row" id="ai-model-row" data-icon="ai">
+                  <div class="info"><button class="px-name" type="button">Model</button></div>
+                  <div class="control long">
+                    <input id="ai-model" class="px-field" type="text" placeholder="openrouter/auto" spellcheck="false" autocomplete="off" aria-label="Model" />
+                  </div>
+                </div>
+                <h4 class="px-heading row-heading">Privacy</h4>
+                <div class="px-row" id="ai-router-privacy" data-help="Send only to providers that neither train on your text nor keep it.|Some models, free ones above all, have no provider that qualifies. Those say so and send nothing." data-icon="shield">
+                  <div class="info"><button class="px-name" type="button">Strict privacy</button></div>
+                  <div class="control"><button id="ai-strict-privacy" class="px-switch" type="button" role="switch" aria-checked="true" aria-label="Strict privacy"><span>On</span></button></div>
+                </div>
+                <div class="px-row" id="ai-openai-privacy" data-help="OpenAI doesn’t train on API data by default, and lexis turns chat storage off.|Abuse monitoring can keep logs for up to 30 days, unless your account has zero data retention. See developers.openai.com/api/docs/guides/your-data." data-icon="shield" hidden>
+                  <div class="info"><button class="px-name" type="button">Data storage</button></div>
+                  <span class="value">Chat storage off</span>
+                </div>
+                <div class="px-row" data-help="See what each AI feature sends, before you use it." data-icon="shield">
+                  <div class="info"><button class="px-name" type="button">What is sent</button></div>
+                  <div class="control"><button id="ai-data-open" class="px-button" type="button" aria-haspopup="dialog">View</button></div>
+                </div>
+              </form>
+              <div id="ai-facts" hidden>
+                <h4 class="px-heading row-heading">Usage</h4>
+                <div class="px-row" data-help="What this key has spent since it was made." data-icon="stats">
+                  <div class="info"><button class="px-name" type="button">Spent</button></div>
+                  <span class="value" id="ai-key-spent" aria-live="polite"></span>
+                  <button class="px-button small" type="button" id="ai-refresh">Refresh</button>
+                </div>
+                <div class="px-row" data-help="What lexis has asked for since you opened it." data-icon="stats">
+                  <div class="info"><button class="px-name" type="button">This session</button></div>
+                  <span class="value" id="ai-session-usage"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p id="settings-status" class="notice" hidden></p>
+          <p id="ai-status" class="notice" hidden></p>
+        </section>
+
+        <!-- One dialogue box explains everything. The battle menu sits beside it. -->
+        <div class="page-foot">
+          <div id="dialogue" class="px-box px-dialogue page-help" role="status" aria-atomic="true">
+            <img src="icons/lexis.svg" alt="" />
+            <div>
+              <p id="help-text"></p>
+              <p id="help-detail"></p>
+            </div>
+          </div>
+          <div id="commands" class="px-box commands" role="group" hidden></div>
+          <p id="save-status" class="notice error" hidden></p>
+        </div>
+      </main>
+    </div>
+
+    <dialog id="export-dialog" class="pop-up" aria-labelledby="export-title" aria-describedby="export-count">
+      <div class="pop-up-card px-box">
+        <h2 id="export-title">Export word bank</h2>
+        <p id="export-count" class="muted"></p>
+        <div class="px-row">
+          <label class="px-name" for="export-order">Order</label>
+          <div class="control"><select id="export-order" class="px-field" aria-label="Order"></select></div>
+        </div>
+        <p id="export-ai-note" class="pop-up-note" hidden>Sends words, definitions and synonyms to your AI provider, which bills for it. OpenRouter keys limited to free models use your chat model instead.</p>
+        <p id="export-status" class="pop-up-status" role="status" hidden></p>
+        <div class="pop-up-actions">
+          <button id="export-close" class="px-button" type="button">Cancel</button>
+          <button id="export-save" class="px-button primary" type="button">Save PDF</button>
+        </div>
       </div>
     </dialog>
 
-    <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
-      <div class="about-head">
-        <h2 id="about-title" class="wordmark about-mark">lexis<span class="stop">.</span></h2>
-        <form method="dialog">
-          <button class="link-quiet" type="submit">close</button>
-        </form>
+    <dialog id="ai-data-dialog" class="pop-up" aria-labelledby="ai-data-title">
+      <div class="pop-up-card px-box wide">
+        <h2 id="ai-data-title">What is sent</h2>
+        <div class="scroll-list" tabindex="0" role="region" aria-labelledby="ai-data-title">
+          <table class="px-table">
+            <thead><tr><th scope="col">Feature</th><th scope="col">What your provider gets</th></tr></thead>
+            <tbody>
+              <tr><td>AI feedback</td><td>The whole draft and the words in your bank</td></tr>
+              <tr><td>Example sentences</td><td>The word, and the start of the draft in Essay check</td></tr>
+              <tr><td>Passages to type</td><td>The words in your bank and a length. Never what you type</td></tr>
+              <tr><td>Similar words</td><td>The words alone</td></tr>
+              <tr><td>Related meanings</td><td>Words, definitions and synonyms, to an embedding model or, if the key can’t buy one, your chat model</td></tr>
+              <tr><td>Resolve with AI</td><td>Both copies of each word: definitions, synonyms and practice. Never review dates or essays</td></tr>
+              <tr><td>Adding an unknown word</td><td>That word alone, to ask what you meant</td></tr>
+              <tr><td>Adding a form of another word</td><td>The word, its entry and its root’s entry, to write the meaning out</td></tr>
+            </tbody>
+          </table>
+          <p class="pop-up-note">The last two happen while you add a word. OpenRouter passes text on to the provider that serves your model, and your settings at openrouter.ai/settings/privacy still apply.</p>
+        </div>
+        <form method="dialog" class="pop-up-actions"><button class="px-button primary" type="submit">Close</button></form>
       </div>
-      <p class="about-lede">A minimalist word bank for essay writers.</p>
-      <p class="about-source">Definitions from Wiktionary.</p>
+    </dialog>
+
+    <dialog id="about-dialog" class="pop-up" aria-labelledby="about-title">
+      <div class="pop-up-card px-box about-card">
+        <div class="about-head">
+          <img src="icons/lexis.svg" alt="" />
+          <div class="pair">
+            <h2 id="about-title">Lexis</h2>
+            <span class="detail">A word bank for essay writers</span>
+          </div>
+        </div>
+        <p>Definitions from Wiktionary. Synonyms from Datamuse.</p>
+        <form method="dialog" class="pop-up-actions"><button class="px-button primary" type="submit">Close</button></form>
+      </div>
     </dialog>
 
     <!-- quick lookup: “/” or ⌘K — a definition without adding to the bank -->
-    <div id="lookup" class="lookup" hidden>
-      <div class="lookup-card" role="dialog" aria-modal="true" aria-label="Quick lookup">
-        <form id="lookup-form" autocomplete="off">
-          <input
-            id="lookup-input"
-            type="text"
-            placeholder="look up a word…"
-            spellcheck="false"
-            aria-label="Look up a word"
-          />
+    <div id="lookup" class="pop-up-layer lookup" hidden>
+      <div class="pop-up-card px-box lookup-card" role="dialog" aria-modal="true" aria-label="Quick lookup">
+        <form id="lookup-form" class="field-line" autocomplete="off">
+          <input id="lookup-input" class="px-field" type="text" placeholder="Look up a word" spellcheck="false" aria-label="Look up a word" />
+          <button class="px-button" type="submit">Look up</button>
         </form>
-        <p id="lookup-status" class="add-status" hidden></p>
-        <div id="lookup-result"></div>
-        <p class="lookup-hint">enter to look up · esc to close</p>
+        <p id="lookup-status" class="pop-up-status" role="status" hidden></p>
+        <div id="lookup-result" class="scroll-list"></div>
       </div>
     </div>
+
   </body>
 </html>

@@ -2,16 +2,14 @@
    Kept out of the main stylesheet the way statistics is, so the feature stays
    one self-contained view.
 
-   It borrows nothing from the usual typing-test look: the passages are
-   nineteenth-century prose, so they are set in the same Charter serif the bank
-   sets its headwords in, on the same paper. Untyped text is the faint grey
-   lexis uses for things not yet done; typed-and-correct text is full ink.
-   Reading the line ahead and seeing how far you have come are then the same
-   gesture.
+   Layout only: colors and shared parts are in pixel-ui.css, and the frame around
+   the page is in shell.css. The passage is the subject, so it is the largest text
+   on the page and everything else steps back from it. Untyped text is muted and
+   typed text is bright. Reading the line ahead and seeing how far you have come
+   are then the same gesture.
 
-   How a mistake looks is borrowed, though, because monkeytype got it right and
-   fingers already know it. A mistake is said **once**, at the level you can
-   act on:
+   How a mistake looks is borrowed, because monkeytype got it right and fingers
+   already know it. A mistake is said **once**, at the level you can act on:
 
      · the letter you got wrong turns red, and that is all it does;
      · the word you left with something wrong in it takes one red rule
@@ -25,239 +23,107 @@
    red and left legible rather than struck through, for the same reason: the
    point is to show what happened, not to cross it out. */
 
+/* Each is set from the settings, inline. These are the defaults. */
 #view-typing {
-  /* Wider than the reading views: a passage broken every six words is a test
-     of scrolling rather than of typing. */
-  max-width: 900px;
-  --tt-font-size: 1.3rem;
-  --tt-line-width: 65ch;
-  --tt-caret-speed: 120ms;
-  --tt-scroll-speed: 180ms;
+    --tt-font-size: 1.3rem;
+    --tt-line-width: 65ch;
+    --tt-caret-speed: 120ms;
+    --tt-scroll-speed: 180ms;
 }
+
+/* The test and its settings are both a whole page, and one of them is open. */
+.tt-page { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 
 /* The field that owns the keyboard. Off screen rather than display:none,
    because a hidden input cannot be focused and a phone would never show its
    keyboard. */
 .tt-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  left: -9999px;
-  top: 0;
+    position: absolute;
+    top: 0;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
 }
 
-/* ---- the bar of chips ---- */
+#tt-test .page-content { display: flex; flex-direction: column; min-height: 100%; }
 
-.tt-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 18px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--hairline);
-  margin-bottom: 14px;
-}
+/* At the end of the tabs, where its place is kept: it comes and goes with a key.
+   Beside the passage there is no such place. Large text needs all of the height, and
+   the badge landed on the filters above it or went out of sight below it. */
+.tt-caps-badge { flex: none; align-self: center; margin-left: auto; visibility: hidden; }
+.tt-caps .tt-caps-badge { visibility: visible; }
 
-/* Wrapping, because one group can be seven chips wide. The bar wrapped
-   between groups but never inside one, so on a narrow window "quotes from"
-   ran off the right-hand edge and took the page's horizontal scrollbar with
-   it — chips nobody could reach without scrolling a page that is not meant to
-   scroll sideways. */
-.tt-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  /* Wider than it was: the chips carry no pill of their own now, so the space
-     between them is the only thing separating one word from the next. */
-  gap: 2px 11px;
-}
+/* ---- the line of filters ---- */
 
-.tt-chips-label,
-.tt-metric-label {
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--faint);
-  margin-right: 4px;
-}
-
-/* A chip says what it is and whether it is on; it does not need to be a
-   filled black lozenge to do either. Eighteen of them across three rows were
-   the loudest thing on a page whose subject is a line of prose — so the chip
-   is text, and being chosen is full ink over a red rule, which is the same
-   thing the rail does to mark the view you are in. */
-.tt-chip {
-  padding: 3px 2px;
-  font-size: 12.5px;
-  color: var(--faint);
-  border: 1px solid transparent;
-  border-radius: 3px;
-  box-shadow: inset 0 -1px 0 0 transparent;
-  transition: color 120ms ease, box-shadow 120ms ease;
-  white-space: nowrap;
-}
-
-.tt-chip:hover {
-  color: var(--ink);
-}
-
-.tt-chip-on,
-.tt-chip-on:hover {
-  color: var(--ink);
-  box-shadow: inset 0 -1px 0 0 var(--pen);
-}
-
-/* The one chip that is a button rather than a toggle keeps an outline, so it
-   reads as somewhere to go rather than as another thing to turn on. */
-.tt-chip-wide {
-  padding: 3px 10px;
-  border-radius: 999px;
-  border-color: var(--hairline);
-  box-shadow: none;
-}
-
-.tt-chip-wide.tt-chip-on,
-.tt-chip-wide.tt-chip-on:hover {
-  border-color: var(--pen);
-  box-shadow: none;
-}
-
-.tt-bar-tools {
-  margin-left: auto;
-}
-
-.tt-notice {
-  font-size: 12px;
-  color: var(--faint);
-  margin-bottom: 18px;
-  min-height: 1.2em;
-}
-
-.tt-notice-warn {
-  color: var(--pen);
-}
-
-/* Sits inside the notice sentence, so it lines up with it rather than
-   dropping onto a line of its own. */
-.tt-retry {
-  margin-left: 2px;
-  vertical-align: baseline;
-}
+/* Zen has none, and keeps the height, so that the passage stays where it is while
+   somebody goes along the modes. */
+.tt-bar { flex: none; display: flex; align-items: center; gap: 8px 14px; min-height: 38px; margin-top: 8px; }
+.tt-bar .px-select { height: 38px; padding-block: 0; font-size: 0.88rem; }
+.tt-bar .px-select span { overflow: hidden; text-overflow: ellipsis; }
+.tt-presets { display: flex; gap: 6px; }
+.tt-presets .px-button { min-width: 44px; padding-inline: 9px; font-variant-numeric: tabular-nums; }
+.tt-bar > .px-select { flex: none; width: 150px; }
+.tt-bar[data-mode="quote"] { display: grid; grid-template-columns: 116fr 124fr 152fr 184fr; gap: 8px; max-width: 720px; }
+.tt-bar[data-mode="quote"] > .px-select { width: 100%; }
+.tt-bar .px-tile { display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 0 8px; font-size: 0.88rem; }
 
 /* ---- the stage ---- */
 
-/* Meter, passage, credit and hint, given somewhere to sit.
+/* The passage in the middle of the space that is free, and the keys at the foot of
+   it. The test used to start flush under the bar and leave the whole lower half of
+   the window empty. Centring puts the passage where the eye already is. */
+.tt-stage { container-type: inline-size; flex: 1; display: flex; flex-direction: column; min-height: 0; padding-top: 14px; }
+/* Measured in the passage's own type, so that a line of 65 characters is one, and
+   the progress bar is as long as the lines it reports on. */
+.tt-column { width: 100%; max-width: var(--tt-line-width); margin-block: auto; font-size: var(--tt-font-size); }
+.tt-nothing :is(.tt-column, .tt-foot) { display: none; }
+.tt-stage .empty-state { flex: 1; min-height: 0; }
+.tt-stage .empty-state .px-button { margin-top: 12px; }
+#tt-empty:focus-visible { outline: none; }  /* There is nothing on it to press. */
 
-   The test used to start flush under the bar and leave the whole lower half of
-   the window empty: three lines of prose pinned to the top edge of a screen
-   with nothing else on it. Claiming the height and centring inside it puts the
-   passage where the eye already is, and keeps it there when a line wraps or a
-   credit runs to two. */
-.tt-stage {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: min(46vh, 360px);
-  padding-block: 6px;
-}
+/* ---- the readouts above the passage ---- */
 
-/* ---- the meter above the passage ---- */
-
-/* Held to the same column as the passage. Ruled across the full 900px while
-   the text stopped at 65ch, the progress bar measured a line that was not
-   there — it ran a third of a page past the end of every sentence it was
-   reporting on. */
-.tt-meter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 20px;
-  margin-bottom: 14px;
-  min-height: 26px;
-  max-width: var(--tt-line-width);
-}
-
-.tt-metric {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  font-family: var(--serif);
-  font-size: 21px;
-  color: var(--pen);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Nothing to report at all: give the space back rather than ruling a blank
-   band across the page above the passage. */
-.tt-meter-quiet {
-  min-height: 0;
-  margin-bottom: 6px;
-}
-
-.tt-metric strong {
-  /* Enough room for three digits, so the row does not shuffle sideways as the
-     speed climbs from 9 to 10 to 100. */
-  min-width: 2.4ch;
-  display: inline-block;
-  text-align: right;
-}
-
-.tt-progress {
-  flex: 1 1 120px;
-  height: 2px;
-  background: var(--hairline);
-  align-self: center;
-}
-
-.tt-progress-fill {
-  display: block;
-  height: 100%;
-  background: var(--pen);
-  transition: width 120ms linear;
-}
+.tt-meter { display: flex; flex-wrap: wrap; gap: 10px 36px; font-size: 1rem; }
+.tt-meter:not(:empty) { margin-bottom: 18px; }
+/* Enough room for three digits, so the row does not shuffle sideways as the
+   speed climbs from 9 to 10 to 100. */
+.tt-meter .fact { min-width: 3.4rem; }
+.tt-meter .px-meter { flex: 1 0 100%; }
+.tt-endless { visibility: hidden; }
 
 /* ---- the passage ---- */
 
 .tt-scroller {
-  position: relative;
-  overflow: hidden;
-  /* One line of the passage. Named, because three separate rules need the same
-     number and the JS that scrolls the passage reads the resolved line-height
-     off the words themselves — a height built from a different arithmetic is
-     how the passage and its scroll step drift apart. Keep it in step with
-     `.tt-words`' own `line-height`.
+    position: relative;
+    overflow: hidden;
+    /* One line of the passage. Named, because three separate rules need the same
+       number and the JS that scrolls the passage reads the resolved line-height
+       off the words themselves — a height built from a different arithmetic is
+       how the passage and its scroll step drift apart. Keep it in step with
+       `.tt-words`' own `line-height`.
 
-     1.85 rather than 1.65: the leading has to carry a word's error rule *and*
-     the small line of what was actually typed under it, and at 1.65 the two
-     landed on the ascenders of the line below. It reads better at this
-     setting anyway — a passage is prose, not a caption. */
-  --tt-line: calc(var(--tt-font-size) * 1.85);
-  /* Three lines of it, so the eye has somewhere to go without the page
-     jumping under the caret. */
-  height: calc(var(--tt-line) * 3);
-  max-width: var(--tt-line-width);
-  cursor: text;
+       1.85 rather than 1.65: the leading has to carry a word's error rule *and*
+       the small line of what was actually typed under it, and at 1.65 the two
+       landed on the ascenders of the line below. It reads better at this
+       setting anyway — a passage is prose, not a caption. */
+    --tt-line: calc(var(--tt-font-size) * 1.85);
+    /* Three lines of it, so the eye has somewhere to go without the page
+       jumping under the caret. */
+    height: calc(var(--tt-line) * 3);
+    cursor: text;
 }
 
 .tt-words {
-  font-family: var(--serif);
-  font-size: var(--tt-font-size);
-  /* In step with `--tt-line` above — change both or neither. */
-  line-height: 1.85;
-  color: var(--faint);
-  transition: transform var(--tt-scroll-speed) ease;
-  user-select: none;
+    /* In step with `--tt-line` above — change both or neither. */
+    line-height: 1.85;
+    /* Every letter is a box of its own, and the caret is measured against it. Outfit
+       joins two t's into one glyph, which has no edge between them to measure. */
+    font-variant-ligatures: none;
+    color: var(--text-muted);
 }
 
-.tt-word {
-  display: inline-block;
-  white-space: nowrap;
-  margin-right: 0.32em;
-  position: relative;
-}
+.tt-word { display: inline-block; position: relative; margin-right: 0.32em; white-space: nowrap; }
 
 /* The two word-level rules share one geometry so they can never be told apart
    by where they sit, only by what colour they are — and so a bank word you got
@@ -266,473 +132,182 @@
    over an underline the word inherits, which is how the error takes the rule
    off the bank marker instead of fighting it, and neither adds a pixel of
    height for the caret's measurement to trip over. */
-.tt-word-bank,
-.tt-word-error {
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
+.tt-word-bank, .tt-word-error {
+    text-decoration-line: underline;
+    text-decoration-thickness: 2px;
+    text-decoration-skip-ink: none;
+    text-underline-offset: 0.16em;
 }
-
 /* An underline that says "this is one of yours" without shouting it. */
-.tt-word-bank {
-  text-decoration-color: var(--hairline);
-}
+.tt-word-bank { text-decoration-color: var(--selection-line); }
 
-.tt-c {
-  white-space: pre;
-}
-
-.tt-correct {
-  color: var(--ink);
-}
-
+.tt-c { white-space: pre; }
+.tt-correct { color: var(--text-bright); }
 /* Red, and nothing else. The letter underlined itself, sat inside a word that
    was also underlined, and repeated itself in miniature below — three marks
    for one slip. The word keeps the rule; the letter keeps the colour. */
-.tt-incorrect {
-  color: var(--pen);
-}
-
-.tt-missed {
-  color: var(--pen);
-  opacity: 0.55;
-}
-
+.tt-incorrect { color: var(--danger); }
+.tt-missed { color: var(--danger); opacity: 0.6; }
 /* Dimmed rather than struck through. A strikethrough on top of the word's own
    rule put two lines through three letters, and said "delete this" about
    something the typist can already see was never wanted. */
-.tt-extra {
-  color: var(--pen);
-  opacity: 0.6;
-}
+.tt-extra { color: var(--danger); opacity: 0.6; }
 
 /* Highlight modes: letter follows the caret, word lifts the whole word. */
-[data-highlight="word"] .tt-word-active,
-[data-highlight="letter"] .tt-word-active {
-  color: var(--ink);
-}
-
-[data-highlight="word"] .tt-word:not(.tt-word-active) .tt-c:not(.tt-correct):not(.tt-incorrect) {
-  opacity: 0.65;
-}
+[data-highlight="word"] .tt-word-active, [data-highlight="letter"] .tt-word-active { color: var(--text-bright); }
+[data-highlight="word"] .tt-word:not(.tt-word-active) .tt-c:not(.tt-correct):not(.tt-incorrect) { opacity: 0.6; }
 
 /* A word left behind with something wrong in it: the one mark the mistake
    gets, at the level you notice at speed. Written after the bank rule so it
    replaces it rather than doubling it. */
-.tt-word-error {
-  text-decoration-color: var(--pen);
-}
+.tt-word-error { text-decoration-color: var(--danger); }
 
 /* Indicate typos "below": the letters actually typed, small, under the word.
    Clear of the rule above it — it used to be set flush against the underline,
    so the two ran together into one red smudge. */
 .tt-word-typo::after {
-  content: attr(data-typed);
-  position: absolute;
-  left: 0;
-  /* Hung off the bottom of the word's own box rather than pushed below it.
-     Set at `top: 100%` it began where the leading ended, which is where the
-     next line's ascenders begin — so at speed the record of the typo ran
-     straight through the word underneath it. The anchor is the inline box the
-     font's own ascent and descent make, not the line box, which is why this
-     lands inside the leading rather than under it. The offset is in the small
-     text's own em, so it is a fraction of a pixel — a nudge, not a gap. */
-  bottom: -0.06em;
-  font-size: 0.44em;
-  line-height: 1;
-  color: var(--pen);
-  opacity: 0.7;
-  letter-spacing: 0.02em;
-  white-space: pre;
+    content: attr(data-typed);
+    position: absolute;
+    left: 0;
+    /* Hung off the bottom of the word's own box rather than pushed below it.
+       Set at `top: 100%` it began where the leading ended, which is where the
+       next line's ascenders begin — so at speed the record of the typo ran
+       straight through the word underneath it. The word is as tall as its line,
+       so a little below its edge is halfway between the rule and the next line's
+       ascenders. The offset is in the small text's own em. */
+    bottom: -0.45em;
+    font-size: 0.5em;
+    font-weight: 500;
+    line-height: 1;
+    white-space: pre;
+    color: var(--danger);
 }
 
 /* Blind mode means blind: nothing on this screen says how it is going. */
-.tt-blind .tt-correct,
-.tt-blind .tt-incorrect,
-.tt-blind .tt-missed,
-.tt-blind .tt-extra {
-  color: var(--faint);
-  text-decoration: none;
-  opacity: 1;
-}
+.tt-blind :is(.tt-correct, .tt-incorrect, .tt-missed, .tt-extra) { color: var(--text-muted); text-decoration: none; opacity: 1; }
 
 /* ---- the caret ---- */
 
+/* Gold, because it is the cursor: it says where you are. Without the keyboard
+   that is somewhere else, so it goes. */
 .tt-caret {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-  transform: translate(var(--tt-caret-x, 0), var(--tt-caret-y, 0));
-  transition: transform var(--tt-caret-speed) ease;
-  height: var(--tt-caret-h, 1.6em);
-  width: var(--tt-caret-w, 2px);
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--tt-caret-w, 2px);
+    height: var(--tt-caret-h, 1.6em);
+    pointer-events: none;
+    transform: translate(var(--tt-caret-x, 0), var(--tt-caret-y, 0));
 }
-
-[data-caret="line"] .tt-caret {
-  width: 2px;
-  background: var(--pen);
-}
-
-[data-caret="block"] .tt-caret {
-  background: var(--pen);
-  opacity: 0.28;
-}
-
-[data-caret="outline"] .tt-caret {
-  border: 1px solid var(--pen);
-}
-
+#view-typing:not(.tt-engaged) .tt-caret, [data-caret="off"] .tt-caret { display: none; }
+[data-caret="line"] .tt-caret { width: 2px; background: var(--cursor); }
+[data-caret="block"] .tt-caret { background: var(--cursor); opacity: 0.35; }
+[data-caret="outline"] .tt-caret { box-shadow: inset 0 0 0 2px var(--cursor); }
 [data-caret="underline"] .tt-caret {
-  top: auto;
-  height: 2px;
-  background: var(--pen);
-  transform: translate(var(--tt-caret-x, 0), calc(var(--tt-caret-y, 0) + var(--tt-caret-h, 1.6em) - 2px));
+    height: 2px;
+    background: var(--cursor);
+    transform: translate(var(--tt-caret-x, 0), calc(var(--tt-caret-y, 0) + var(--tt-caret-h, 1.6em) - 2px));
 }
 
-[data-caret="off"] .tt-caret {
-  display: none;
+/* The caret and the passage follow the typist, so they are the one thing here that
+   glides instead of stepping. */
+@media (prefers-reduced-motion: no-preference) {
+    .tt-words { transition: transform var(--tt-scroll-speed) ease; }
+    .tt-caret { transition: transform var(--tt-caret-speed) ease; }
+    .tt-caret { animation: tt-blink 1.1s step-end infinite; }
 }
+@keyframes tt-blink { 50% { opacity: 0.15; } }
 
-/* It blinks only where a blink means something: with the keyboard in hand,
-   saying "you are here". Behind the blur it would just be movement. */
-.tt-engaged .tt-caret {
-  animation: tt-blink 1.1s step-end infinite;
-}
+/* ---- when the keyboard is elsewhere ---- */
 
-@keyframes tt-blink {
-  50% {
-    opacity: 0.15;
-  }
+/* Until the field has the focus, the passage steps back and says so. */
+#view-typing:not(.tt-engaged) .tt-words { opacity: 0.4; }
+/* As high as the passage and as wide as the stage, however short the lines are, so
+   that Down from any filter and Up from any key reaches it. The padding keeps the
+   words in the middle of the passage. */
+#tt-resume {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: grid;
+    place-items: center;
+    width: 100cqi;
+    padding-right: calc(100cqi - 100%);
 }
-
-/* Until the field has focus, the passage steps back and says so. */
-#view-typing:not(.tt-engaged) .tt-words {
-  filter: blur(1.6px);
-  opacity: 0.7;
-}
-
-/* Written with the id so it out-specifies the prompt below rather than
-   shouting over it. */
-#view-typing.tt-nothing .tt-scroller::after {
-  content: none;
-}
-
-#view-typing:not(.tt-engaged) .tt-scroller::after {
-  content: "click, or press a key, to type";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--sans);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
+#tt-resume span { display: grid; place-items: center; height: min(38px, 100%); padding: 0 12px; font-size: 0.88rem; font-weight: 550; white-space: nowrap; color: var(--text-main); }
+#tt-resume:hover span { color: var(--text-bright); box-shadow: inset 0 0 0 2px var(--line-hover); }
+#tt-resume:focus-visible { outline: none; }
+#tt-resume:focus-visible span { box-shadow: inset 0 0 0 2px var(--cursor); }
+.tt-engaged #tt-resume { display: none; }
 
 /* ---- tape mode ---- */
 
-[data-tape="word"] .tt-scroller,
-[data-tape="letter"] .tt-scroller {
-  height: var(--tt-line);
-  max-width: 100%;
-}
+:is([data-tape="word"], [data-tape="letter"]) .tt-column { max-width: 100%; }
+/* One line, and a little under it for what was typed in place of a word. */
+:is([data-tape="word"], [data-tape="letter"]) .tt-scroller { height: calc(var(--tt-line) + 0.4em); }
+:is([data-tape="word"], [data-tape="letter"]) .tt-words { white-space: nowrap; }
 
-[data-tape="word"] .tt-words,
-[data-tape="letter"] .tt-words {
-  white-space: nowrap;
-  transition: transform var(--tt-scroll-speed) ease;
-}
+/* ---- the credit and the keys ---- */
 
-/* ---- caps lock ---- */
+/* It keeps its line when there is nobody to credit. */
+.tt-source { min-height: 1.5em; margin-top: 14px; font-size: 0.94rem; color: var(--text-muted); }
+.tt-work { font-weight: 500; color: var(--text-main); }
 
-.tt-caps .tt-scroller::before {
-  content: "caps lock";
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 1;
-  font-family: var(--sans);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--paper);
-  background: var(--pen);
-  padding: 2px 7px;
-  border-radius: 999px;
-}
-
-/* ---- attribution and hints ---- */
-
-.tt-source {
-  margin-top: 18px;
-  font-size: 12px;
-  color: var(--faint);
-  max-width: var(--tt-line-width);
-}
-
-.tt-source-ai {
-  color: var(--pen);
-}
-
-.tt-source-bank {
-  font-variant: small-caps;
-  letter-spacing: 0.04em;
-}
-
-.tt-hint {
-  margin-top: 22px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--faint);
-  opacity: 0.75;
-}
-
-.tt-foot {
-  margin-top: 8px;
-}
+.tt-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 2px -8px; }
+.tt-foot .px-tile { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; font-size: 0.88rem; color: var(--text-muted); }
+.tt-foot .px-tile:is(:hover, :focus-visible) { color: var(--text-bright); }
+.tt-foot kbd { color: var(--text-main); }
 
 /* ---- the result ---- */
 
-.tt-result-head {
-  display: flex;
-  gap: 44px;
-  align-items: baseline;
-  margin-bottom: 8px;
+.tt-result { padding-top: 24px; }
+.tt-figures { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px 56px; margin-bottom: 28px; }
+.tt-figures .facts { margin: 0; }
+.tt-headline { display: flex; gap: 40px; }
+.tt-big dd { display: flex; align-items: center; gap: 12px; font-size: 3rem; font-weight: 700; letter-spacing: -1px; line-height: 1; }
+.tt-big dt { margin-top: 6px; }
+.tt-big .px-tag { letter-spacing: 0; }
+
+.tt-charts { display: grid; grid-template-columns: 3fr 2fr; gap: 8px 40px; }
+.tt-charts .px-section { margin: 0 0 10px; }
+.tt-chart { display: block; width: 100%; height: clamp(84px, 30vh - 72px, 200px); overflow: visible; shape-rendering: crispEdges; border-bottom: 2px solid var(--line); }
+.tt-chart-fill { fill: var(--selection); }
+.tt-chart-fill.tt-chart-error { fill: var(--danger); opacity: 0.25; }
+.tt-chart-line { fill: none; stroke: var(--accent-blue); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.tt-chart-line.tt-chart-error { stroke: var(--danger); }
+.tt-chart-ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.85rem; color: var(--text-muted); }
+
+.tt-characters { margin-top: 10px; }
+.tt-characters > div { display: flex; align-items: center; gap: 10px; padding: 2px 0; font-size: 0.94rem; }
+.tt-characters .px-bar { width: 12px; }
+.tt-characters dd { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-bright); }
+
+.tt-notes { display: grid; gap: 4px; margin-top: 18px; color: var(--text-muted); }
+.tt-notes b { font-weight: 600; color: var(--text-bright); }
+
+/* ---- the settings page ---- */
+
+#tt-settings .px-select { width: 100%; }
+
+/* ---- smaller windows ---- */
+
+@media (max-width: 950px) {
+    .tt-bar { column-gap: 8px; }
+    .tt-bar:not([data-mode="quote"]) > .px-select { width: 146px; }
+    .tt-presets .px-button { min-width: 38px; padding-inline: 7px; }
+    .tt-headline { gap: 28px; }
+    .tt-figures { column-gap: 40px; }
+    .tt-big dd { font-size: 2.4rem; }
 }
-
-.tt-big-value {
-  display: block;
-  font-family: var(--serif);
-  font-size: 56px;
-  font-weight: 400;
-  line-height: 1;
-  color: var(--pen);
-  font-variant-numeric: tabular-nums;
-}
-
-.tt-big-label {
-  display: block;
-  margin-top: 4px;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
-
-.tt-best {
-  font-family: var(--serif);
-  font-size: 16px;
-  color: var(--pen);
-  margin: 12px 0 0;
-}
-
-.tt-failed {
-  font-family: var(--serif);
-  font-size: 16px;
-  color: var(--pen);
-  margin: 12px 0 0;
-}
-
-.tt-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 28px;
-  margin: 22px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
-}
-
-.tt-facts dt {
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
-
-.tt-facts dd {
-  font-family: var(--serif);
-  font-size: 17px;
-  font-variant-numeric: tabular-nums;
-  margin-top: 2px;
-}
-
-/* Ruled underneath, and no wider than the drawing inside it.
-   The SVG is 640 units across and scales to fit, so stretching the box to the
-   full column left the trace floating in the middle of a band of nothing with
-   no line to stand on — the one chart in lexis that did not look like the
-   others. Statistics rules its bars off the same way. */
-.tt-chart-wrap {
-  margin: 26px 0 0;
-  max-width: 640px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.tt-chart {
-  display: block;
-  width: 100%;
-  /* The box follows the drawing rather than the drawing being letterboxed
-     inside the box. At 120px fixed, a narrower window scaled the 640×120
-     viewBox down and centred it vertically in a box that had not shrunk, so
-     the rule below sat as much as twenty pixels clear of the trace it is
-     supposed to be the ground for — the same gap on a phone that `max-width`
-     just closed on a desktop. */
-  aspect-ratio: 640 / 120;
-  height: auto;
-  overflow: visible;
-}
-
-.tt-chart-line {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  opacity: 0.7;
-}
-
-.tt-chart-error {
-  fill: var(--pen);
-}
-
-.tt-result-bank {
-  margin-top: 22px;
-  font-size: 13px;
-  color: var(--faint);
-}
-
-.tt-result-bank-label {
-  font-variant: small-caps;
-  letter-spacing: 0.05em;
-}
-
-.tt-bank-chip {
-  font-family: var(--serif);
-  font-size: 15px;
-  color: var(--ink);
-  border-bottom: 1px solid var(--pen);
-  cursor: help;
-}
-
-.tt-actions {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-top: 30px;
-}
-
-/* ---- the settings panel ---- */
-
-.tt-settings {
-  margin-top: 34px;
-  padding-top: 22px;
-  border-top: 1px solid var(--hairline);
-  /* Scrolled to when it opens; without this its heading sits flush against the
-     top edge of the column with the rule cropped off. */
-  scroll-margin-top: 24px;
-}
-
-.tt-settings-block {
-  margin-bottom: 30px;
-}
-
-.tt-settings-title {
-  font-family: var(--serif);
-  font-size: 19px;
-  font-weight: 400;
-  margin-bottom: 4px;
-}
-
-.tt-settings-blurb {
-  font-size: 12px;
-  color: var(--faint);
-  margin-bottom: 14px;
-  max-width: 52ch;
-}
-
-.tt-setting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 10px 20px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.tt-setting-label {
-  flex: 1 1 220px;
-  min-width: 0;
-}
-
-.tt-setting-label small {
-  display: block;
-  font-size: 11px;
-  color: var(--faint);
-  margin-top: 2px;
-  max-width: 48ch;
-}
-
-.tt-setting-control {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  justify-content: flex-end;
-}
-
-.tt-number {
-  width: 84px;
-  padding: 3px 6px;
-  font: inherit;
-  font-size: 13px;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--hairline);
-  border-radius: 3px;
-  color-scheme: light dark;
-  text-align: right;
-  user-select: text;
-}
-
-/* ---- narrow windows ---- */
 
 @media (max-width: 760px) {
-  #view-typing {
-    --tt-line-width: 100%;
-  }
+    .tt-bar { flex-wrap: wrap; }
+}
 
-  .tt-bar {
-    gap: 6px 12px;
-  }
-
-  /* The tools chip claims the right-hand end of the bar. Once the bar wraps it
-     is alone on the last line, and pushing it to the far right of an otherwise
-     empty row reads as a stray. */
-  .tt-bar-tools {
-    margin-left: 0;
-  }
-
-  /* A setting's chips wrap under their own label rather than being pushed to a
-     right-hand edge that the label has already taken. */
-  .tt-setting-control {
-    justify-content: flex-start;
-  }
-
-  .tt-result-head {
-    flex-wrap: wrap;
-    gap: 28px;
-  }
-
-  .tt-actions {
-    flex-wrap: wrap;
-  }
-
-  .tt-big-value {
-    font-size: 40px;
-  }
-
-  .tt-facts {
-    gap: 8px 20px;
-  }
+@media (max-width: 535px) {
+    /* Two lines, whatever the mode is. */
+    .tt-bar { min-height: 84px; }
+    .tt-bar[data-mode="quote"] { grid-template-columns: 1fr 1fr; }
+    /* The switches start the second line, so they line up with the edge. */
+    .tt-bar .px-select + .px-tile { margin-left: -8px; }
+    .tt-charts { grid-template-columns: 1fr; gap: 24px; }
 }

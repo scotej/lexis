@@ -756,14 +756,14 @@ function compareLastReview(a, b, direction) {
 }
 
 export const BANK_ORDERS = [
-  ['added-newest', 'date added — newest'], ['added-oldest', 'date added — oldest'],
-  ['word-asc', 'word — A–Z'], ['word-desc', 'word — Z–A'],
-  ['due-soonest', 'due — soonest'], ['due-latest', 'due — latest'],
-  ['practised-most', 'practised — most'], ['practised-least', 'practised — least'],
-  ['essay-most', 'essay uses — most'], ['essay-least', 'essay uses — least'],
-  ['length-shortest', 'length — shortest'], ['length-longest', 'length — longest'],
-  ['review-newest', 'last practised — newest'], ['review-oldest', 'last practised — oldest'],
-  ['related', 'related meanings — AI'],
+  ['added-newest', 'Newest first'], ['added-oldest', 'Oldest first'],
+  ['word-asc', 'Name A–Z'], ['word-desc', 'Name Z–A'],
+  ['due-soonest', 'Due soonest'], ['due-latest', 'Due latest'],
+  ['practised-most', 'Most practised'], ['practised-least', 'Least practised'],
+  ['essay-most', 'Most essay uses'], ['essay-least', 'Fewest essay uses'],
+  ['length-shortest', 'Shortest word'], ['length-longest', 'Longest word'],
+  ['review-newest', 'Practised lately'], ['review-oldest', 'Practised long ago'],
+  ['related', 'Related meanings (AI)'],
 ];
 
 /** Returns a sorted copy for display without changing the synced bank order. */

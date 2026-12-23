@@ -62,7 +62,7 @@ test("settings switch between providers without reusing models, balances or expo
   await until(() => delayedBalance.resolve);
   input("ai-key", "sk-proj-test");
   assert.equal($("ai-model").value, "");
-  assert.match($("ai-provider-note").textContent, /Detected: OpenAI/);
+  assert.equal($("ai-provider-note").textContent, "OpenAI");
   assert.equal($("ai-router-privacy").hidden, true);
   assert.equal($("ai-openai-privacy").hidden, false);
   input("ai-model", "gpt-5.4-mini");

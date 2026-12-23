@@ -43,232 +43,360 @@ const number = (key, label, { min, max, step = 1, fallback }, extra = {}) => ({
   ...extra,
 });
 
-const opts = (...pairs) => pairs.map(([value, label]) => ({ value, label: label ?? String(value) }));
+/** Each option is [value, label], or [value, label, what it does]. */
+const opts = (...list) =>
+  list.map(([value, label, help]) => ({ value, label: label ?? String(value), ...(help && { help }) }));
+
+/** Items that share a small heading, in a section long enough to need some. */
+const part = (title, ...items) => items.map((item) => ({ ...item, part: title }));
+
+const inQuotes = (s) => s.mode === "quote";
+const inWords = (s) => s.mode === "words" || s.mode === "time";
 
 /**
  * `when` hides a setting that cannot apply, rather than showing it greyed out:
  * quote length means nothing in a timed test, and a panel full of dead
  * controls is how a settings screen becomes something people stop reading.
+ *
+ * `help` is what the dialogue box says while the cursor is on the setting: what
+ * the item is for, then what the chosen option does. `detail` stands in for the
+ * second line where no single option is chosen. The labels stay short because of
+ * it, so an explanation never goes into a label.
  */
 export const SETTINGS_SCHEMA = [
   {
     group: "test",
-    title: "test",
+    title: "Test",
+    icon: "typing",
     blurb: "What to type, and how much of it.",
     items: [
       choice(
         "mode",
-        "mode",
-        opts(["time", "time"], ["words", "words"], ["quote", "quote"], ["zen", "zen"]),
-        "quote"
+        "Kind of test",
+        opts(
+          ["time", "Time", "You type until the clock runs out."],
+          ["words", "Words", "You type a set number of words."],
+          ["quote", "Quote", "You type a passage worth remembering."],
+          ["zen", "Zen", "A blank page takes whatever you type."]
+        ),
+        "quote",
+        { help: "What the test asks of you." }
       ),
       choice(
         "time",
-        "seconds",
-        opts(...TIME_PRESETS.map((n) => [n, String(n)])),
+        "Time limit",
+        opts(...TIME_PRESETS.map((n) => [n, `${n} seconds`])),
         60,
-        { when: (s) => s.mode === "time", numeric: true }
+        {
+          when: (s) => s.mode === "time",
+          numeric: true,
+          help: "How long the test lasts.",
+          detail: "The clock starts with your first key.",
+        }
       ),
       choice(
         "wordCount",
-        "words",
-        opts(...WORD_PRESETS.map((n) => [n, String(n)])),
+        "Number of words",
+        opts(...WORD_PRESETS.map((n) => [n, `${n} words`])),
         50,
-        { when: (s) => s.mode === "words", numeric: true }
+        { when: (s) => s.mode === "words", numeric: true, help: "How many words the test has." }
       ),
       {
         kind: "set",
         key: "quoteLengths",
-        label: "quote length",
-        options: opts(
-          ["short", "short"],
-          ["medium", "medium"],
-          ["long", "long"],
-          ["thicc", "thicc"]
-        ),
+        label: "Passage length",
+        options: opts(["short", "Short"], ["medium", "Medium"], ["long", "Long"], ["thicc", "Thicc"]),
         fallback: ["medium"],
-        when: (s) => s.mode === "quote",
-        help: "Under 100, 300, 600 characters, and everything above.",
+        when: inQuotes,
+        help: "How long a passage may be. You can choose several.",
+        detail: "Short ends at 100 characters, medium at 300 and long at 600.",
       },
       {
         kind: "set",
         key: "quoteKinds",
-        label: "quotes from",
+        label: "Quote shelves",
         options: opts(
-          ["film", "films"],
-          ["tv", "television"],
-          ["book", "books"],
-          ["speech", "speeches"],
-          ["person", "people"],
-          ["proverb", "proverbs"],
-          ["prose", "literature"]
+          ["film", "Films"],
+          ["tv", "Television"],
+          ["book", "Books"],
+          ["speech", "Speeches"],
+          ["person", "People"],
+          ["proverb", "Proverbs"],
+          ["prose", "Literature"]
         ),
         fallback: ["film", "tv", "book", "speech", "person", "proverb", "prose"],
-        when: (s) => s.mode === "quote",
-        help: "Which shelf to draw from. Films and television are mostly short lines; speeches and literature are where the long ones live.",
+        when: inQuotes,
+        help: "Which shelves the passages come from. You can choose several.",
+        detail: "Films and television are mostly short lines. Speeches and literature have the long ones.",
       },
       choice(
         "quoteSource",
-        "written by",
-        opts(["library", "the library"], ["ai", "ai"], ["both", "both"]),
+        "Written by",
+        opts(
+          ["library", "Library", "16,000 quotes, each with its source."],
+          ["ai", "AI", "New passages around your bank words. The next few are always ready."],
+          ["both", "Both", "Mostly the library, with AI passages in between."]
+        ),
         "library",
-        {
-          when: (s) => s.mode === "quote",
-          help: "The library is 16,000 attributed quotes. AI writes new ones around your bank words, a few ahead of you so there is nothing to wait for.",
-        }
+        { when: inQuotes, help: "Who wrote the passages." }
       ),
       choice(
         "wordSource",
-        "words from",
-        opts(["common", "common words"], ["bank", "my bank"], ["mixed", "both"]),
+        "Words from",
+        opts(
+          ["common", "Common words", "The most common words in English."],
+          ["bank", "My bank", "Only words that you saved."],
+          ["mixed", "Both", "Common words with yours mixed in."]
+        ),
         "common",
-        { when: (s) => s.mode === "words" || s.mode === "time" }
+        { when: inWords, help: "Where the words come from." }
       ),
-      toggle("punctuation", "punctuation", false, {
-        when: (s) => s.mode === "words" || s.mode === "time",
+      toggle("punctuation", "Punctuation", false, {
+        when: inWords,
+        help: "Adds capitals, commas and full stops.",
       }),
-      toggle("numbers", "numbers", false, {
-        when: (s) => s.mode === "words" || s.mode === "time",
-      }),
+      toggle("numbers", "Numbers", false, { when: inWords, help: "Puts a number here and there." }),
     ],
   },
   {
     group: "bank",
-    title: "my words",
-    blurb:
-      "Practise the vocabulary you are actually learning: keep only the passages that use it.",
+    title: "My words",
+    icon: "bank",
+    blurb: "Practise the words that you are learning.",
     items: [
       choice(
         "bankFilter",
-        "only quotes using",
+        "Passages to use",
         opts(
-          ["off", "any quote"],
-          ["bank", "a word from my bank"],
-          ["today", "a word from today's list"],
-          ["due", "a word due for review"]
+          ["off", "Any passage", "Your words are not needed."],
+          ["bank", "With a bank word", "Any word that you saved counts."],
+          ["today", "With a word for today", "The words on today’s list count."],
+          ["due", "With a due word", "The words that are due for review count."]
         ),
         "off",
-        { when: (s) => s.mode === "quote" }
+        { when: inQuotes, help: "Which of your words a passage must have." }
       ),
-      choice("minBankWords", "at least", opts([1, "1 word"], [2, "2 words"], [3, "3 words"]), 1, {
+      choice("minBankWords", "Words per passage", opts([1, "1 word"], [2, "2 words"], [3, "3 words"]), 1, {
         when: (s) => s.mode === "quote" && s.bankFilter !== "off",
         numeric: true,
+        help: "How many of your words a passage must have.",
+        detail: "Fewer passages have two or three.",
       }),
-      toggle("markBankWords", "underline my words as I type them", true),
+      toggle("markBankWords", "Underline my words", true, {
+        help: "Marks the words of your bank in the passage.",
+      }),
     ],
   },
   {
     group: "behaviour",
-    title: "behaviour",
+    title: "Behaviour",
+    icon: "settings",
     blurb: "How strict the test is with you.",
     items: [
-      choice(
-        "difficulty",
-        "difficulty",
-        opts(
-          ["normal", "normal"],
-          ["expert", "expert — fail on a wrong word"],
-          ["master", "master — fail on a wrong key"]
+      ...part(
+        "Mistakes",
+        choice(
+          "difficulty",
+          "Difficulty",
+          opts(
+            ["normal", "Normal", "Mistakes only cost you accuracy."],
+            ["expert", "Expert", "The test fails when you finish a wrong word."],
+            ["master", "Master", "The test fails on the first wrong key."]
+          ),
+          "normal",
+          { help: "What a mistake costs you." }
         ),
-        "normal"
+        choice(
+          "stopOnError",
+          "Stop on error",
+          opts(
+            ["off", "Off", "You can type on and leave the mistake."],
+            ["letter", "Letter", "A wrong key is refused."],
+            ["word", "Word", "Space is refused until the word is right."]
+          ),
+          "off",
+          { help: "Whether you have to fix a mistake before you go on." }
+        ),
+        choice(
+          "confidenceMode",
+          "Confidence mode",
+          opts(
+            ["off", "Off", "You can go back to the last wrong word."],
+            ["on", "On", "You can’t go back to a finished word."],
+            ["max", "Max", "Backspace does nothing."]
+          ),
+          "off",
+          { help: "How much Backspace can undo." }
+        ),
+        toggle("freedomMode", "Freedom mode", false, {
+          help: "Lets Backspace go into words that you already got right.",
+        }),
+        toggle("hideExtraLetters", "Hide extra letters", false, {
+          help: "Leaves out letters past the end of a word.",
+          detail: "They still count as mistakes.",
+        })
       ),
-      choice(
-        "stopOnError",
-        "stop on error",
-        opts(["off", "off"], ["letter", "letter"], ["word", "word"]),
-        "off",
-        { help: "Letter refuses the wrong key. Word refuses the space until the word is right." }
+      ...part(
+        "Keys",
+        choice(
+          "quickRestart",
+          "Quick restart",
+          opts(
+            ["off", "Off", "No key does."],
+            ["tab", "Tab", "With Shift, it brings a new passage."],
+            ["esc", "Esc", "With Shift, it brings a new passage."],
+            ["enter", "Enter", "With Shift, it brings a new passage."]
+          ),
+          "tab",
+          { help: "Which key starts the test again." }
+        ),
+        toggle("strictSpace", "Strict space", false, {
+          help: "Counts a space before a word as a mistake.",
+          detail: "Otherwise it is ignored.",
+        }),
+        toggle("quickEnd", "Quick end", false, {
+          help: "Ends the test as soon as the last word is right.",
+          detail: "Otherwise a space ends it.",
+        }),
+        toggle("lazyMode", "Lazy mode", false, {
+          help: "Turns accented letters into plain ones.",
+          detail: "Then every letter is on your keyboard.",
+        })
       ),
-      choice(
-        "confidenceMode",
-        "confidence mode",
-        opts(["off", "off"], ["on", "on — no going back a word"], ["max", "max — no backspace"]),
-        "off"
+      ...part(
+        "Limits",
+        number("minWpm", "Minimum speed", { min: 0, max: 250, fallback: 0 }, {
+          help: "The test fails when you drop below this speed.",
+          detail: "In words per minute. 0 turns it off.",
+        }),
+        number("minAccuracy", "Minimum accuracy", { min: 0, max: 100, fallback: 0 }, {
+          help: "The test fails when you drop below this accuracy.",
+          detail: "In percent. 0 turns it off.",
+        }),
+        number("minBurst", "Minimum burst", { min: 0, max: 250, fallback: 0 }, {
+          help: "The test fails when a single word is slower than this.",
+          detail: "In words per minute. 0 turns it off.",
+        })
       ),
-      toggle("freedomMode", "freedom mode", false, {
-        help: "Backspace into words you already got right.",
-      }),
-      toggle("strictSpace", "strict space", false, {
-        help: "A space before a word has started counts as an error instead of being ignored.",
-      }),
-      toggle("quickEnd", "quick end", false, {
-        help: "Finish the moment the last word is right, without a closing space.",
-      }),
-      toggle("hideExtraLetters", "hide extra letters", false),
-      toggle("lazyMode", "lazy mode", false, {
-        help: "Fold accents onto plain keys, so nothing needs a dead-key detour.",
-      }),
-      choice(
-        "quickRestart",
-        "quick restart",
-        opts(["off", "off"], ["tab", "tab"], ["esc", "esc"], ["enter", "enter"]),
-        "tab"
-      ),
-      number("minWpm", "minimum wpm", { min: 0, max: 250, fallback: 0 }, {
-        help: "0 turns the floor off. Fail below it and the test stops.",
-      }),
-      number("minAccuracy", "minimum accuracy", { min: 0, max: 100, fallback: 0 }),
-      number("minBurst", "minimum burst", { min: 0, max: 250, fallback: 0 }),
     ],
   },
   {
     group: "appearance",
-    title: "appearance",
+    title: "Appearance",
+    icon: "theme",
     blurb: "What it looks like while you type.",
     items: [
-      choice(
-        "caretStyle",
-        "caret",
-        opts(
-          ["line", "line"],
-          ["block", "block"],
-          ["outline", "outline"],
-          ["underline", "underline"],
-          ["off", "off"]
+      ...part(
+        "Passage",
+        number("fontSize", "Text size", { min: 0.8, max: 2.4, step: 0.1, fallback: 1.3 }, {
+          help: "How large the passage is, from 0.8 to 2.4.",
+          detail: "1 is the size of this text.",
+        }),
+        number("maxLineWidth", "Line width", { min: 0, max: 120, step: 5, fallback: 65 }, {
+          help: "How wide a line of the passage gets, in characters.",
+          detail: "0 uses the full width.",
+        }),
+        choice(
+          "highlightMode",
+          "Current word",
+          opts(
+            ["off", "Plain", "It looks like the others until you type it."],
+            ["letter", "Bright", "It is brighter than the others."],
+            ["word", "Spotlight", "It is brighter, and the others step back."]
+          ),
+          "off",
+          { help: "How the word that you are on looks." }
         ),
-        "line"
+        choice(
+          "tapeMode",
+          "Tape mode",
+          opts(["off", "Off"], ["word", "Word"], ["letter", "Letter"]),
+          "off",
+          { help: "Slides the passage past a caret that stays put.", detail: "Like a ticker tape." }
+        ),
+        toggle("smoothLineScroll", "Smooth scrolling", true, {
+          help: "The passage slides to the next line instead of jumping.",
+        })
       ),
-      choice(
-        "smoothCaret",
-        "smooth caret",
-        opts(["off", "off"], ["slow", "slow"], ["medium", "medium"], ["fast", "fast"]),
-        "medium"
+      ...part(
+        "Caret",
+        choice(
+          "caretStyle",
+          "Caret shape",
+          opts(["line", "Line"], ["block", "Block"], ["outline", "Outline"], ["underline", "Underline"], ["off", "None"]),
+          "line",
+          { help: "The gold mark on the next letter." }
+        ),
+        choice(
+          "smoothCaret",
+          "Smooth caret",
+          opts(
+            ["off", "Off", "It jumps."],
+            ["slow", "Slow", "It glides."],
+            ["medium", "Medium", "It glides."],
+            ["fast", "Fast", "It glides."]
+          ),
+          "medium",
+          { help: "How the caret moves to the next letter." }
+        )
       ),
-      choice("highlightMode", "highlight", opts(["off", "off"], ["letter", "letter"], ["word", "word"]), "off"),
-      choice("tapeMode", "tape mode", opts(["off", "off"], ["word", "word"], ["letter", "letter"]), "off", {
-        help: "Scroll the passage past a fixed caret, like a ticker tape.",
-      }),
-      choice(
-        "indicateTypos",
-        "indicate typos",
-        opts(["off", "off"], ["below", "below"], ["replace", "replace"]),
-        "below"
+      ...part(
+        "Mistakes",
+        choice(
+          "indicateTypos",
+          "Show typos",
+          opts(
+            ["off", "Color", "The right letter turns red."],
+            ["below", "Below", "The word that you typed is also written underneath."],
+            ["replace", "Replace", "Your letter takes the place of the right one."]
+          ),
+          "below",
+          { help: "How a wrong letter is shown." }
+        ),
+        toggle("blindMode", "Blind mode", false, {
+          help: "Shows nothing about your mistakes while you type.",
+          detail: "The test is scored as usual at the end.",
+        }),
+        toggle("capsLockWarning", "Caps Lock warning", true, {
+          help: "Shows a badge while Caps Lock is on.",
+        })
       ),
-      toggle("blindMode", "blind mode", false, {
-        help: "No feedback at all while typing. Scored as usual at the end.",
-      }),
-      choice("timerStyle", "timer / progress", opts(["bar", "bar"], ["text", "text"], ["mini", "mini"], ["off", "off"]), "bar"),
-      toggle("liveWpm", "live wpm", false),
-      toggle("liveAccuracy", "live accuracy", false),
-      toggle("liveBurst", "live burst", false),
-      toggle("showDecimals", "decimal places", false),
-      toggle("smoothLineScroll", "smooth line scroll", true),
-      toggle("capsLockWarning", "caps lock warning", true),
-      number("fontSize", "font size", { min: 0.8, max: 2.4, step: 0.1, fallback: 1.3 }),
-      number("maxLineWidth", "line width", { min: 0, max: 120, step: 5, fallback: 65 }, {
-        help: "Characters per line. 0 uses the full width.",
-      }),
+      ...part(
+        "Readouts",
+        choice(
+          "timerStyle",
+          "Show progress",
+          opts(
+            ["bar", "Bar", "A bar over the passage."],
+            ["text", "Number", "The seconds left, or the words so far."],
+            ["mini", "Both", "A number and a bar."],
+            ["off", "Off", "Nothing over the passage."]
+          ),
+          "bar",
+          { help: "How far along you are." }
+        ),
+        toggle("liveWpm", "Live speed", false, { help: "Shows your words per minute while you type." }),
+        toggle("liveAccuracy", "Live accuracy", false, {
+          help: "Shows the share of right keys while you type.",
+          detail: "Blind mode hides it.",
+        }),
+        toggle("liveBurst", "Live burst", false, { help: "Shows the speed of your last word." }),
+        toggle("showDecimals", "Decimal places", false, { help: "Shows every number with two decimals." })
+      ),
     ],
   },
   {
     group: "sound",
-    title: "sound",
-    blurb: "Synthesised on the spot — no files, nothing downloaded.",
+    title: "Sound",
+    icon: "settings",
+    blurb: "What you hear while you type.",
     items: [
-      toggle("soundOnClick", "click on every key", false),
-      toggle("soundOnError", "thud on a mistake", false),
-      number("soundVolume", "volume", { min: 0, max: 100, step: 5, fallback: 40 }, {
+      toggle("soundOnClick", "Key clicks", false, { help: "Plays a click for every key." }),
+      toggle("soundOnError", "Mistake sound", false, { help: "Plays a thud for a wrong key." }),
+      number("soundVolume", "Volume", { min: 0, max: 100, step: 5, fallback: 40 }, {
         when: (s) => s.soundOnClick || s.soundOnError,
+        slider: true,
+        help: "How loud the clicks and thuds are.",
       }),
     ],
   },
@@ -276,24 +404,6 @@ export const SETTINGS_SCHEMA = [
 
 /** Every item in the schema, flattened — the validator's working list. */
 export const SETTINGS_ITEMS = SETTINGS_SCHEMA.flatMap((section) => section.items);
-
-/**
- * The values one setting allows.
- *
- * The bar above the test offers the common ones as chips with terser labels
- * than the settings panel uses, but it must never offer a *value* the schema
- * has not got — which is exactly the drift that leaves a chip doing nothing.
- */
-export function optionValues(key) {
-  const item = SETTINGS_ITEMS.find((entry) => entry.key === key);
-  return item?.options?.map((option) => option.value) ?? [];
-}
-
-/** The same options with their labels, for chips that want to read well. */
-export function options(key) {
-  const item = SETTINGS_ITEMS.find((entry) => entry.key === key);
-  return item?.options ? item.options.map((option) => ({ ...option })) : [];
-}
 
 export const DEFAULT_TYPING_SETTINGS = Object.freeze(
   Object.fromEntries(
@@ -401,6 +511,8 @@ export function testKey(settings) {
   return parts.join(":");
 }
 
+const LENGTH_NAMES = [["short", "short"], ["medium", "medium"], ["long", "long"], ["thicc", "thicc"]];
+
 /** A short human label for that key, for the result screen. */
 export function describeTest(settings) {
   switch (settings.mode) {
@@ -409,12 +521,13 @@ export function describeTest(settings) {
     case "words":
       return `${settings.wordCount} words`;
     case "zen":
-      return "zen";
+      return "Zen";
     default: {
-      const lengths = [...settings.quoteLengths].sort(
-        (a, b) => ["short", "medium", "long", "thicc"].indexOf(a) - ["short", "medium", "long", "thicc"].indexOf(b)
-      );
-      return `quote — ${lengths.join(", ")}`;
+      const names = LENGTH_NAMES.filter(([length]) => settings.quoteLengths.includes(length)).map(([, name]) => name);
+      if (names.length === LENGTH_NAMES.length) return "Quotes of any length";
+      const last = names.pop();
+      const text = `${names.length ? `${names.join(", ")} and ` : ""}${last} quotes`;
+      return text.charAt(0).toUpperCase() + text.slice(1);
     }
   }
 }

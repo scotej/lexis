@@ -1,129 +1,56 @@
-/* Statistics are intentionally kept separate from the main stylesheet so the
-   feature can remain a small, self-contained view. */
+/* The two charts of the Stats view.
 
-.stats-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
-  margin: 0 0 34px;
+   Layout only: colors and shared parts are in pixel-ui.css, and the frame around
+   the page is in shell.css. */
+
+/* The charts share the height that is left, up to a point. */
+#view-stats .page-content { display: flex; flex-direction: column; min-height: 100%; }
+#view-stats .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+#view-stats .px-section { margin: 0 0 12px; }
+#view-stats .empty-state { flex: 1; }
+.stats-chart { flex: 1 0 auto; display: flex; flex-direction: column; max-height: 260px; padding-bottom: 26px; }
+.stats-chart + .stats-chart { margin-top: 24px; }
+
+/* The days stand on a line, and their dates hang below it. */
+.stats-days {
+    flex: 1 0 76px;
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 2px solid var(--line);
 }
 
-.stats-metric {
-  min-width: 0;
-  border-top: 1px solid var(--hairline);
-  padding-top: 10px;
+/* A day is pointed at anywhere above the line, however short its column is. */
+.stats-day {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    width: calc(72% / var(--days));
+}
+/* Whole pixels, so that every column is as wide as the next. */
+@supports (width: round(down, 5px, 2px)) {
+    .stats-day { width: round(down, 72% / var(--days), 2px); }
 }
 
-.stats-metric-label,
-.stats-metric-note,
-.stats-chart-total,
-.stats-chart-axis,
-.stats-note {
-  color: var(--faint);
-  font-size: 11px;
-}
+.stats-day i { width: 100%; height: max(10px, var(--level)); background: var(--fill); }
+/* A day without anything keeps a stub, so that no day goes missing. It is hollow,
+   like everything that is off, and the line below closes it. */
+.stats-day i.off { height: 6px; border: solid var(--line); border-width: 2px 2px 0; background: none; }
+.stats-added { --fill: var(--accent-blue); }
+.stats-reviews { --fill: var(--line-hover); }
+/* The cursor fills a stub too, or it would be too faint to find. */
+.stats-day:focus { outline: none; }
+.stats-day:focus i { border-color: var(--cursor); background: var(--cursor); }
 
-.stats-metric-label {
-  display: block;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.stats-date {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    font-size: 0.85rem;
+    line-height: 1.35;
+    white-space: nowrap;
+    color: var(--text-muted);
+    transform: translateX(-50%);
 }
-
-.stats-metric-value {
-  display: block;
-  margin-top: 3px;
-  font-family: var(--serif);
-  font-size: 28px;
-  font-weight: 400;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.stats-metric-note {
-  display: block;
-  margin-top: 2px;
-}
-
-.stats-charts {
-  display: grid;
-  gap: 30px;
-}
-
-.stats-chart-card {
-  border-top: 1px solid var(--hairline);
-  padding-top: 12px;
-}
-
-.stats-chart-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
-}
-
-.stats-chart-title {
-  font-family: var(--serif);
-  font-size: 17px;
-  font-weight: 400;
-}
-
-.stats-chart-total {
-  font-variant-numeric: tabular-nums;
-}
-
-.stats-chart {
-  height: 150px;
-  display: grid;
-  align-items: end;
-  gap: 3px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.stats-bar {
-  display: flex;
-  align-items: end;
-  height: 100%;
-  min-width: 0;
-}
-
-.stats-bar-fill {
-  display: block;
-  width: 100%;
-  min-height: 0;
-  background: var(--ink);
-  opacity: 0.72;
-}
-
-.stats-chart-reviews .stats-bar-fill {
-  background: var(--pen);
-  opacity: 0.78;
-}
-
-.stats-bar:focus-visible {
-  outline: 1px solid var(--pen);
-  outline-offset: 2px;
-}
-
-.stats-chart-axis {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.stats-note {
-  max-width: 58ch;
-  margin-top: 28px;
-  line-height: 1.5;
-}
-
-@media (max-width: 720px) {
-  .stats-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .stats-chart {
-    gap: 2px;
-  }
-}
+.stats-day:first-child .stats-date { left: 0; transform: none; }
+.stats-day:last-child .stats-date { right: 0; left: auto; transform: none; }

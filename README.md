@@ -7,6 +7,12 @@ your essays — not just in a list.
 
 Built for VCE English, useful anywhere precise vocabulary matters.
 
+It looks and works like a game menu, in dark or light: one gold cursor for the mouse
+and the arrow keys, and a dialogue box that explains whatever the cursor is on. The
+look is [Ankimon's pixel UI](https://github.com/h0tp-ftw/ankimon/blob/main/docs/design-system.md);
+[docs/design-system.md](docs/design-system.md) says how lexis uses it. Pick **Dark**,
+**Light** or **Match system** under **Settings → General → Color theme**.
+
 ## How it works
 
 **Bank.** Type a word — say *demise* — and lexis looks it up in Wiktionary
@@ -17,18 +23,19 @@ defines nothing, and says so in the entry itself. When an entry only restates
 an adverb as “in a … manner”, lexis clarifies it with common
 same-part-of-speech results from Datamuse instead of guessing which of the
 adjective's senses applies. Entries render like a print dictionary: headword,
-IPA, part of speech, numbered senses. Add several words in one go by
+IPA, part of speech, numbered senses. Point at a word to read its first meaning in
+the dialogue box, or open it to see everything. Add several words in one go by
 separating them with spaces; lexis looks them up a few at a time and adds
 every word that resolved as a single change to the bank, naming any that it
 could not find rather than throwing the whole list away with them. A word
 whose entry does nothing but name another word as the correct spelling is
-added under that word instead, and the line under the box says so. As the bank grows, sort it
+added under that word instead, and the dialogue box says so. As the bank grows, sort it
 by date added, alphabetically, by due date, or by how much you've practised or
-used a word in essays. **search bank** filters saved headwords as you type:
+used a word in essays. **Search bank** filters saved headwords as you type:
 `pr` shows words starting with `pr`, such as *pragmatic*. Matching ignores
 case; clear the search (or press `esc` in the box) to see the whole bank again.
 
-**PDF export.** In **bank**, choose **export PDF** to save every word and its
+**PDF export.** In **Bank**, choose **Export PDF** to save every word and its
 complete stored entry: all meanings, definitions, examples, pronunciation,
 synonyms, sources, and study history. The A4 document uses white pages, dark
 text, muted blue headwords, and page numbers. It includes collapsed entries
@@ -40,7 +47,7 @@ IPA and foreign-script examples. Rare characters outside the font/renderer
 coverage are printed as explicit Unicode values such as `[U+1F600]`. Desktop opens a save
 dialog; the web app downloads a `.pdf` file.
 
-Choose **related meanings — AI** in either the bank or export order to arrange
+Choose **Related meanings (AI)** in either the bank or export order to arrange
 words by semantic similarity. It uses your saved AI key, with the `text-embedding-3-small` embedding model
 (`openai/text-embedding-3-small` through OpenRouter) (independent
 of your chosen chat model). Words, dictionary meanings and synonyms are sent
@@ -67,7 +74,7 @@ ranked by an on-device scorer that favours the formal register — uncommon but
 usable words, Latinate endings, some length. They're suggestions for your
 writing, deliberately *not* added to the bank.
 
-**Stronger words.** Open **find a stronger word** in the bank, enter a simple
+**Stronger words.** Open the **Stronger words** tab in the bank, enter a simple
 word such as *good*, and choose from formal alternatives ranked for essays.
 This uses Datamuse's synonym list, without an AI key. Open a suggestion to
 check its dictionary definition, then add it if it fits; neither the original
@@ -77,14 +84,15 @@ meaning, so the definition matters more than how impressive a word sounds.
 **Today.** Every day lexis picks a batch of words — ten by default, most
 overdue first — and asks you to work them into that day's writing. Ticking a
 word counts as a successful review. If you want a different selection,
-**refresh list** rotates in the next due words without erasing anything you
+**Refresh list** rotates in the next due words without erasing anything you
 have already practised, and once a batch is done you can pull in another
-without resetting it. The batch size is yours to change in **settings**.
+without resetting it. The batch size is yours to change in **Settings**.
 When an older stored adverb reaches Today, its opaque definition is upgraded
 with the same lexical clarification used for newly added words.
 
 **Review.** Classic flashcards over the same schedule: see the word, recall
-the meaning, grade yourself *again / hard / good / easy*. Scheduling is SM-2,
+the meaning, grade yourself *Again / Hard / Good / Easy*. `space` turns the card and
+the arrow keys pick the grade. Scheduling is SM-2,
 the algorithm behind Anki, simplified to whole days.
 
 **Essay check.** Paste a draft (or open a `.txt` file) and lexis reads it
@@ -98,10 +106,10 @@ also marked as practised and scheduled to return.
 quotes worth typing. Sixteen thousand of them, from about 4,700 sources: film
 and television dialogue, novels and plays, philosophy and science, oratory and
 proverbs. Every one is attributed, so you always know who said it and where.
-Sorted by length (*short*, *medium*, *long*, *thicc*), and filterable by
+Sorted by length (*Short*, *Medium*, *Long*, *Thicc*), and filterable by
 shelf — films, television, books, speeches, people, proverbs — alongside timed
 and word-count runs and a blank page for zen. Everything monkeytype puts in
-its settings is here: difficulty, stop-on-error, confidence and freedom modes,
+its settings is here, under **All settings**: difficulty, stop-on-error, confidence and freedom modes,
 strict space, lazy mode, caret styles, tape mode, blind mode, minimum-speed
 floors, live wpm.
 
@@ -109,11 +117,11 @@ A mistake is marked once, where monkeytype marks it. The letter you got wrong
 turns red, and a word you left with something wrong in it takes a single red
 rule underneath — the one you actually notice at speed, once you have scrolled
 past the letter. The passages themselves are set as prose, not as a grid: your
-own bank words carry a quiet grey rule of their own, and a red one replaces it
-if you mistype one.
+own bank words carry a quiet rule of their own, and a red one replaces it if you
+mistype one. The caret is the gold cursor: it is where you are.
 
-What it adds is the filter only a word bank can offer: **only quotes using a
-word from my bank** — or from today's list, or from what is due for review.
+What it adds is the filter only a word bank can offer: passages **with a bank
+word** — or with a word from today's list, or with one that is due for review.
 Meeting *demise* in a line of Dickens, at speed, is a different kind of
 practice from turning over a card with *demise* on it, and it is the kind that
 survives into an essay. The result screen names which of your words you just
@@ -147,7 +155,7 @@ layer of AI help for the parts a dictionary can't answer — and it stays off
 until you hand it a key.
 
 Paste an [OpenAI](https://platform.openai.com/api-keys) or
-[OpenRouter](https://openrouter.ai/keys) API key into **settings → ai assist**.
+[OpenRouter](https://openrouter.ai/keys) API key into **Settings → AI assist**.
 Lexis detects OpenRouter's `sk-or-` keys and OpenAI's other `sk-` keys locally;
 a failed key is never tried against another provider. Requests go directly
 to the detected provider. Leave the model blank for `gpt-5.4-mini` on OpenAI,
@@ -165,16 +173,16 @@ explain the default abuse monitoring retention and eligible account controls.
 
 Either provider unlocks these:
 
-- **Essay feedback.** A second button beside *check essay* sends the draft
+- **Essay feedback.** **AI feedback**, beside **Check essay**, sends the draft
   for structured feedback: what already works, the few changes that would
   lift it most, and what to practise next — with your bank's headwords in
   view so it can point out where your own vocabulary belongs.
-- **Similar words.** Each entry and lookup grows two links. *similar words*
+- **Similar words.** Each entry and lookup grows two buttons. *Similar words*
   asks for near-neighbours suited to analytical writing, each with a note on
-  what makes it different from the headword; any row's **vs** splits the pair
+  what makes it different from the headword; any row's **Compare** splits the pair
   apart properly — which word implies what, where each would feel wrong, and
   which to prefer in an essay.
-- **Example sentences.** The second link writes three sentences using the
+- **Example sentences.** The second button writes three sentences using the
   word the way an analytical essay would — drawing on your open draft when
   there is one, so the examples speak about your text rather than a generic
   novel.
@@ -197,20 +205,20 @@ Either provider unlocks these:
   ever runs, by the Datamuse cross-check above, which costs nothing and needs
   no key; and if the model returns another signpost, or anything goes wrong,
   the editor's original text stays.
-- **Resolving conflicts.** The conflicts list (below) offers *resolve with
-  ai*: the model reads both copies of each word and says, one at a time, which
-  to keep and why. Each verdict is applied through the same “use the other
+- **Resolving conflicts.** The conflicts list (below) offers *Resolve with
+  AI*: the model reads both copies of each word and says, one at a time, which
+  to keep and why. Each verdict is applied through the same “Use other
   copy” path you would have used by hand, so nothing happens that you could
   not undo yourself. One pass asks about a dozen words at most, and about each
   word once; anything it does not answer for stays in the list, and the line
   under it says how many.
-- **Passages to type.** In **type**, set *written by* to **ai** (or **both**)
+- **Passages to type.** In **Type**, set *Written by* to **AI** (or **Both**)
   and the model writes passages built around your bank words, at whichever
   length you asked for. They are written *ahead* of being wanted — three sit
   ready at all times, and taking one starts the next — so a test still begins
   the moment you press a key. There is one wait, when the queue first fills,
   and the view says so while it happens. If the key is missing or the model
-  fails, the library carries on and the bar says which.
+  fails, the library carries on and the dialogue box says which.
 
 The key is a credential like the sync token: stored only as ciphertext on the
 device that holds it, never synced to GitHub or the backup folder, never
@@ -222,7 +230,7 @@ dictionary senses and synonyms (up to 6,000 characters per word), without
 study history or account settings; example sentences send the word and the
 opening of whatever draft is in the essay view, so they can speak about your
 text; passages to type send your bank's headwords and a length; similar words,
-**vs**, and a spelling rescue send the words alone; writing out a signpost
+**Compare**, and a spelling rescue send the words alone; writing out a signpost
 definition sends the word, its unhelpful gloss, and the dictionary's entry for
 the root; resolving conflicts sends both copies of each conflicted word — their
 definitions, synonyms, and how far each one's practice has got — and never your
@@ -234,12 +242,12 @@ these features are not, and cannot be. With an OpenRouter key, your draft goes
 to OpenRouter, which forwards it to whichever provider serves the model you chose — and some
 providers keep what they are sent, or train on it.
 
-For OpenRouter, **strict privacy** is on by default, and every request carries it:
+For OpenRouter, **Strict privacy** is on by default, and every request carries it:
 providers that collect or retain prompts are excluded from the routing, and
 lexis would rather fail to find a model than quietly use one of them. A
 narrowly-hosted model — free ones especially — may have no provider that
 qualifies; when that happens the error says exactly that and points at the
-checkbox, so turning it off is a decision you make rather than a default you
+switch, so turning it off is a decision you make rather than a default you
 fall into. Your own account settings at
 [openrouter.ai/settings/privacy](https://openrouter.ai/settings/privacy)
 still apply on top. Worth reading before you send work that is being
@@ -286,7 +294,7 @@ lives as a single encrypted file in a private repository of your own.
 2. Make a [fine-grained personal access
    token](https://github.com/settings/tokens?type=beta) scoped to *only* that
    repository, with **Contents: Read and write**. Nothing else.
-3. Open lexis (web or desktop), go to **sync**, and enter the owner, the
+3. Open lexis (web or desktop), go to **Sync**, and enter the owner, the
    repository, the token, and a password.
 4. Do the same on your other device, with **the same password**.
 
@@ -304,7 +312,7 @@ folder section only appears once it is, because it is sealed with the same
 password-derived key:
 
 1. Connect GitHub sync as above, with **the same password** as your other device.
-2. Go to **sync → local backup** and nominate the folder *on this machine*: the
+2. Go to **Sync → Backups** and nominate the folder *on this machine*: the
    desktop app takes a path (say `~/Documents/Crossing`); a browser opens a
    folder picker instead, because a page can be handed a directory but cannot
    open one by name.
@@ -320,7 +328,7 @@ access, which Chrome does to backgrounded tabs, the panel says so and offers a
 button rather than failing quietly. Safari and Firefox ship no picker at all;
 there the same file travels by hand.
 
-**By hand, anywhere.** **sync → by hand** saves the identical encrypted
+**By hand, anywhere.** **Sync → Backups → By hand** saves the identical encrypted
 envelope as a file, and opens files back. It is the fallback for browsers with
 no picker, and the way to read a backup the folder itself considers too old —
 a file taken out of the folder and a file saved here are the same format, so
@@ -356,18 +364,18 @@ were offline is never silently clobbered.
 **And when resolving costs something, it says so.** A merge always produces an
 answer, but sometimes the answer discards real work — a definition you edited
 on one machine, a fortnight of reviews on the other. Those are listed under
-**sync → conflicts**, naming which copy was kept, which channel it came from,
+**Sync → Conflicts**, naming which copy was kept, which channel it came from,
 and in broad terms what the discarded one held: a further-along review
 schedule, more practice, different synonyms, or a different definition.
 
 A word's dictionary and its review schedule are resolved on separate clocks, so
 the two can be kept from *different* machines — and they are listed, and undone,
-separately. Each entry offers the discarded copy back: *use the other copy*
-reinstates the record, *use the other definition* replaces only the dictionary
+separately. Each entry offers the discarded copy back: *Use other copy*
+reinstates the record, *Use other definition* replaces only the dictionary
 entry. Either is applied as an edit made now, so it propagates through GitHub
 and the folder by the ordinary rules.
 
-With an AI key saved, the list also offers *resolve with ai*: the model reads
+With an AI key saved, the list also offers *Resolve with AI*: the model reads
 both copies of every word listed and works down them one at a time, saying for
 each which copy it chose and why. A verdict to restore takes the same path
 your own click would have; a verdict to keep leaves the merge's answer alone.
@@ -376,7 +384,7 @@ it by hand.
 
 Undoing never costs you scheduling. Whichever copy is further along keeps the
 review history, because the schedule is not what a restore is for and it is the
-one thing that cannot be recovered once dropped — so *use the other copy* takes
+one thing that cannot be recovered once dropped — so *Use other copy* takes
 the discarded synonyms and practice count without rewinding spaced repetition.
 
 It leaves the definition where it is. A definition that differs is raised as
@@ -408,11 +416,11 @@ definition — and both happen only where a dictionary has already failed to
 answer the question. The first sends the mistyped word alone; the second
 sends the word, the unhelpful gloss, and the dictionary's entry for the root
 it names. The typing test asks on its own account, but
-only once you have set *quotes from* to **ai**, and only ever for passages
+only once you have set *Written by* to **AI**, and only ever for passages
 built from your bank's headwords — never for anything you have typed.
 OpenRouter requests use strict privacy routing by default; direct OpenAI
 requests use the data controls described above. The other automatic requests
-are key and model-catalogue checks (plus a balance check for OpenRouter) when you open **settings → ai assist** —
+are key and model-catalogue checks (plus a balance check for OpenRouter) when you open **Settings → AI assist** —
 it carries the key and nothing else, and it happens when you open that panel,
 not when the app starts.
 
@@ -440,7 +448,7 @@ timestamps. Only the contents are encrypted.
 
 In a browser, the folder you nominate is remembered as a handle in this
 origin's storage, and the folder's name is not encrypted the way the bank is —
-a handle cannot be. **Disconnect this device** and the gate's **start over**
+a handle cannot be. **Disconnect** and the gate's **Use another account**
 both drop it, so nothing that can reach your disk outlives them.
 
 **About the password, honestly.** GitHub Pages on a free account cannot serve
@@ -460,7 +468,7 @@ Prerequisites: [Rust](https://rustup.rs) and Node. Then:
 
 ```sh
 npm install
-npm test             # the shared core (logic, merge, crypto, sync, typing)
+npm test             # the shared core, the views and the design system
 npm run web          # serve the web build at localhost:5173
 npm run tauri dev    # run the desktop app
 npm run tauri build  # build installers
@@ -494,14 +502,21 @@ are 95,000 short quotes available and 6,000 long ones), rejects anything that
 is not typeable, not English, not a whole sentence, or not fit for a school
 screen, and caps how much any one work may contribute.
 
-Both typefaces travel with the app, in `src/fonts/web/`: Charis SIL for the
-words and Inter for the chrome, SIL Open Font License 1.1, subset by
-`unicode-range` exactly as Google Fonts serves them. They are there rather
-than named and hoped for because the old stack — Charter, Cambria, Georgia,
-`system-ui` — resolves to none of those on a Linux machine, and every headword
-and typing passage was being set in whatever serif the desktop happened to
-have. Nothing is fetched from a CDN, and an English bank downloads only the
-two latin files.
+The interface follows a design system, described in
+[docs/design-system.md](docs/design-system.md): shared colors and parts in
+`src/pixel-ui.css`, the frame in `src/shell.css`, and only layout in the other
+stylesheets. `test/design-system.test.js` holds it to that. The icons are drawn as
+text in `tools/build-icons.mjs`:
+
+```sh
+node tools/build-icons.mjs          # write src/icons/*.svg
+```
+
+The typefaces travel with the app, in `src/fonts/web/`: Outfit for everything and
+Inter for phonetics and accents, both SIL Open Font License 1.1. They are there
+rather than named and hoped for because a system stack resolves to something else on
+every machine. Nothing is fetched from a CDN, and an English bank downloads only the
+latin files.
 
 The frontend is plain HTML/CSS/JS — no framework, no bundler, so "building"
 the web app is copying `src/`. The Rust backend (Tauri 2) is now a thin shell:

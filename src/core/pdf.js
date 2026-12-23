@@ -42,7 +42,7 @@ export function entryParagraphs(word) {
   return rows;
 }
 
-export function buildBankPdf(words, { jsPDF, fonts, orderLabel = 'date added — newest', date = new Date() } = {}) {
+export function buildBankPdf(words, { jsPDF, fonts, orderLabel = 'Newest first', date = new Date() } = {}) {
   if (!words.length) throw new Error('There are no words to export yet.');
   const doc = new jsPDF({ unit: 'pt', format: 'a4', compress: true, putOnlyUsedFonts: true });
   doc.addFileToVFS('body.ttf', fonts.body);

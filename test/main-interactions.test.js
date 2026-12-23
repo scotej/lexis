@@ -139,7 +139,7 @@ test("a stronger-word suggestion opens quick lookup without adding the simple wo
   await until(() => document.getElementById("lookup-result").textContent.includes("beneficial definition"));
   assert.equal(document.getElementById("lookup").hidden, false);
   assert.equal(document.getElementById("lookup-input").value, "beneficial");
-  assert.match(document.getElementById("lookup-result").textContent, /add to bank/);
+  assert.match(document.getElementById("lookup-result").textContent, /Add to bank/);
   assert.equal(saveCalls, savesBefore);
   assert.equal(stored.words.some(word => word.word === "good" || word.word === "beneficial"), false);
 });
